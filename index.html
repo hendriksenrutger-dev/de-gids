@@ -30,6 +30,12 @@
     <div class="lock-icon">🔒</div>
     <p id="gateMsg">Geen toegang. Open De gids via je persoonlijke link.</p>
     <button id="gateRetry" class="btn primary hidden">Opnieuw proberen</button>
+    <div id="gatePaste" class="gate-paste hidden">
+      <p class="sub">Of plak hier je persoonlijke link:</p>
+      <input id="gateLink" type="url" inputmode="url" placeholder="https://…/de-gids/#k=…" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <p id="gateLinkErr" class="sub err"></p>
+      <button id="gateLinkBtn" class="btn primary">Openen</button>
+    </div>
   </div>
 </div>
 

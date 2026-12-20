@@ -155,3 +155,9 @@ body.role-viewer .owner-only { display: none !important; }
   animation: spin .8s linear infinite; pointer-events: none; }
 .viewer.loading .vbig { display: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* Link plakken op het toegangsscherm */
+.gate-paste { margin-top: 8px; }
+.gate-paste input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #3a3546;
+  background: var(--panel); color: var(--text); font: inherit; font-size: .9rem; }
+.gate-paste .err { color: #ff7b7f; min-height: 1.2em; margin: 6px 0 10px; }

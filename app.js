@@ -10,15 +10,22 @@ const TABLE = 'gids_items', BUCKET = 'gids';
 const MAX_BYTES = 50 * 1024 * 1024; // limiet gratis abonnement
 const MB = (n) => (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
 const NO_ACCESS = 'Geen toegang. Open De gids via je persoonlijke link.';
+const BAD_KEY = 'Geen toegang. Je opgeslagen link wordt niet herkend. Open De gids via je persoonlijke link.';
+const KEY_RE = /(?:^|[#&?\s])k=([0-9a-fA-F]{64})(?![0-9a-fA-F])/;
 
 const CATS = { wel: 'Mag wel', misschien: 'Misschien', niet: 'Mag niet' };
 const $ = (s) => document.querySelector(s);
 
 // Sleutel uit de link halen, bewaren en uit de adresbalk weghalen
 function readKey() {
-  const m = location.hash.match(/(?:^#|&)k=([0-9a-fA-F]{64})(?:&|$)/);
+  const m = location.hash.match(KEY_RE);
   if (m) localStorage.setItem('gids-key', m[1].toLowerCase());
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  // Sleutel uit de eerdere versie (PR #1) overnemen: die bewaarde hem als 'gidsKey'
+  const legacy = localStorage.getItem('gidsKey') || '';
+  if (!localStorage.getItem('gids-key') && /^[0-9a-fA-F]{64}$/.test(legacy)) {
+    localStorage.setItem('gids-key', legacy.toLowerCase());
+  }
   return localStorage.getItem('gids-key');
 }
 const KEY = readKey();
@@ -563,11 +570,11 @@ document.addEventListener('visibilitychange', () => {
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 async function checkAccess() {
-  if (!KEY) return { gate: NO_ACCESS };
+  if (!KEY) return { gate: NO_ACCESS, paste: true };
   if (!sb) return { gate: 'Kan de verbinding niet opzetten. Controleer je internet en probeer opnieuw.', retry: true };
   try {
     const r = await fetchRole();
-    return r ? { role: r } : { gate: NO_ACCESS };
+    return r ? { role: r } : { gate: BAD_KEY, paste: true };
   } catch (err) {
     console.error(err);
     return { gate: 'Kan geen verbinding maken. Controleer je internet en probeer opnieuw.', retry: true };
@@ -577,6 +584,7 @@ async function enter(res) {
   if (res.gate) {
     $('#gateMsg').textContent = res.gate;
     $('#gateRetry').classList.toggle('hidden', !res.retry);
+    $('#gatePaste').classList.toggle('hidden', !res.paste);
     $('#gate').classList.remove('hidden');
     return;
   }
@@ -586,6 +594,16 @@ async function enter(res) {
   document.body.classList.toggle('role-owner', role === 'owner');
   await load();
 }
+// Link plakken op het toegangsscherm (handig vanaf het icoon op het beginscherm)
+function useLink() {
+  const m = ($('#gateLink').value || '').trim().match(KEY_RE);
+  if (!m) { $('#gateLinkErr').textContent = 'Dit is geen geldige link. Hij eindigt op #k= gevolgd door 64 tekens.'; return; }
+  localStorage.setItem('gids-key', m[1].toLowerCase());
+  location.replace(location.pathname + location.search);
+}
+$('#gateLinkBtn').onclick = useLink;
+$('#gateLink').addEventListener('keydown', (e) => { if (e.key === 'Enter') useLink(); });
+
 $('#gateRetry').onclick = async () => {
   if (!window.supabase) return location.reload();
   enter(await checkAccess());
