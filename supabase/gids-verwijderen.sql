@@ -16,6 +16,13 @@ drop policy if exists gids_storage_insert on storage.objects;
 drop policy if exists gids_storage_update on storage.objects;
 drop policy if exists gids_storage_delete on storage.objects;
 
+-- Namen uit de eerdere versie (PR #1), voor het geval die nog bestaan
+drop policy if exists gids_files_select on storage.objects;
+drop policy if exists gids_files_insert on storage.objects;
+drop policy if exists gids_files_update on storage.objects;
+drop policy if exists gids_files_delete on storage.objects;
+drop trigger if exists gids_viewer_guard on public.gids_items;
+
 drop trigger if exists gids_items_guard on public.gids_items;
 
 -- Policies op gids_items verdwijnen samen met de tabel.
@@ -23,4 +30,5 @@ drop table if exists public.gids_items;
 drop table if exists public.gids_keys;
 
 drop function if exists public.gids_items_guard();
+drop function if exists public.gids_viewer_guard();
 drop function if exists public.gids_role();

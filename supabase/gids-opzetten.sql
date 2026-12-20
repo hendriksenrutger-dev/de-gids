@@ -6,6 +6,10 @@
 --  bijgewerkt en je sleutels blijven hetzelfde.
 --
 --  Alles heet "gids…", zodat het los staat van je andere apps.
+--
+--  Werkt ook als je eerder de andere versie van dit script (uit PR #1)
+--  hebt gedraaid: je links blijven hetzelfde en de oude onderdelen van
+--  die versie worden opgeruimd.
 --  Weer weghalen: zie gids-verwijderen.sql.
 --
 --  Onderaan verschijnen je twee links:
@@ -36,11 +40,14 @@ alter table public.gids_keys enable row level security;
 -- Geen policies en geen rechten: via de API is deze tabel onzichtbaar.
 revoke all on table public.gids_keys from public, anon, authenticated;
 
+-- Per rol maar één sleutel (ook voor een tabel uit de eerdere versie)
+create unique index if not exists gids_keys_role_key on public.gids_keys (role);
+
 -- Sleutels alleen aanmaken als ze nog niet bestaan (64 hex-tekens).
 insert into public.gids_keys (role, key)
 select r, replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '')
 from unnest(array['owner', 'viewer']) as r
-on conflict (role) do nothing;
+where not exists (select 1 from public.gids_keys k where k.role = r);
 
 
 -- ---------- Rol bepalen uit de header x-gids-key ----------
@@ -74,6 +81,8 @@ create table if not exists public.gids_items (
   updated bigint not null default (extract(epoch from now()) * 1000)::bigint
 );
 alter table public.gids_items enable row level security;
+alter table public.gids_items alter column created set default (extract(epoch from now()) * 1000)::bigint;
+alter table public.gids_items alter column updated set default (extract(epoch from now()) * 1000)::bigint;
 revoke all on table public.gids_items from public, anon, authenticated;
 grant select, insert, update, delete on table public.gids_items to anon, authenticated;
 
@@ -123,6 +132,10 @@ end
 $$;
 revoke all on function public.gids_items_guard() from public;
 
+-- Opruimen: trigger en functie uit de eerdere versie (PR #1)
+drop trigger if exists gids_viewer_guard on public.gids_items;
+drop function if exists public.gids_viewer_guard();
+
 drop trigger if exists gids_items_guard on public.gids_items;
 create trigger gids_items_guard
   before update on public.gids_items
@@ -133,6 +146,12 @@ create trigger gids_items_guard
 insert into storage.buckets (id, name, public, file_size_limit)
 values ('gids', 'gids', false, 52428800)
 on conflict (id) do update set public = false, file_size_limit = 52428800;
+
+-- Opruimen: storage-regels uit de eerdere versie (PR #1)
+drop policy if exists gids_files_select on storage.objects;
+drop policy if exists gids_files_insert on storage.objects;
+drop policy if exists gids_files_update on storage.objects;
+drop policy if exists gids_files_delete on storage.objects;
 
 drop policy if exists gids_storage_select on storage.objects;
 drop policy if exists gids_storage_insert on storage.objects;
