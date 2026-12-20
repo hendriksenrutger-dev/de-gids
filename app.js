@@ -1,5 +1,5 @@
 'use strict';
-/* Wel · Misschien · Niet — alles blijft lokaal op dit toestel (IndexedDB). */
+/* De gids — alles blijft lokaal op dit toestel (IndexedDB). */
 
 const CATS = { wel: 'Mag wel', misschien: 'Misschien', niet: 'Mag niet' };
 const $ = (s) => document.querySelector(s);
@@ -271,7 +271,7 @@ $('#exportBtn').onclick = async () => {
     const json = JSON.stringify({ app: 'welniet', version: 1, exported: Date.now(), items: out });
     const file = new File([json], `welniet-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
     if (navigator.canShare?.({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: 'Wel · Misschien · Niet' }); return; }
+      try { await navigator.share({ files: [file], title: 'De gids' }); return; }
       catch (e) { if (e.name === 'AbortError') return; }
     }
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name;
@@ -326,4 +326,10 @@ document.addEventListener('visibilitychange', () => {
 
 // ---------- Start ----------
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-unlockFlow().then(load);
+function coverFlow() {
+  return new Promise((res) => {
+    const c = $('#cover');
+    c.onclick = () => { c.classList.add('hidden'); res(); };
+  });
+}
+coverFlow().then(unlockFlow).then(load);

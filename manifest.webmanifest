@@ -1,6 +1,6 @@
 {
-  "name": "Wel · Misschien · Niet",
-  "short_name": "Wel/Niet",
+  "name": "De gids – wat wel en niet mag",
+  "short_name": "De gids",
   "description": "Privé video's sorteren in Mag wel, Misschien en Mag niet.",
   "start_url": "./",
   "scope": "./",
