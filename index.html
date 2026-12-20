@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14121a">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Wel/Niet">
+<title>Wel · Misschien · Niet</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Pincode-scherm -->
+<div id="lock" class="lock hidden">
+  <div class="lock-box">
+    <div class="lock-icon">🔒</div>
+    <p id="lockMsg">Voer je pincode in</p>
+    <input id="pinInput" type="password" inputmode="numeric" maxlength="8" autocomplete="off">
+    <button id="pinBtn" class="btn primary">Openen</button>
+  </div>
+</div>
+
+<header class="top">
+  <h1>Wel · Misschien · Niet</h1>
+  <div class="top-actions">
+    <button id="blurBtn" class="icon-btn" title="Vervagen aan/uit">👁</button>
+    <button id="settingsBtn" class="icon-btn" title="Instellingen">⚙︎</button>
+  </div>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button class="tab active" data-cat="wel"><span class="dot wel"></span>Mag wel <b id="cnt-wel">0</b></button>
+  <button class="tab" data-cat="misschien"><span class="dot misschien"></span>Misschien <b id="cnt-misschien">0</b></button>
+  <button class="tab" data-cat="niet"><span class="dot niet"></span>Mag niet <b id="cnt-niet">0</b></button>
+</nav>
+
+<main>
+  <div id="grid" class="grid"></div>
+  <div id="empty" class="empty hidden">
+    <p>Nog niets in deze categorie.</p>
+    <p class="sub">Tik op <b>+</b> om een filmpje toe te voegen.</p>
+  </div>
+</main>
+
+<button id="addBtn" class="fab" title="Filmpje toevoegen">+</button>
+
+<!-- Toevoegen / bewerken -->
+<dialog id="editDlg">
+  <form id="editForm" method="dialog">
+    <h2 id="editTitle">Filmpje toevoegen</h2>
+
+    <div class="source-switch" id="sourceSwitch">
+      <label><input type="radio" name="src" value="file" checked> Bestand</label>
+      <label><input type="radio" name="src" value="url"> Link</label>
+    </div>
+
+    <label class="field" id="fileField">Videobestand
+      <input type="file" id="fileInput" accept="video/*">
+    </label>
+    <label class="field hidden" id="urlField">Link naar video (bijv. .mp4)
+      <input type="url" id="urlInput" placeholder="https://…">
+    </label>
+
+    <label class="field">Titel
+      <input type="text" id="titleInput" maxlength="80" placeholder="Korte omschrijving">
+    </label>
+
+    <label class="field">Notitie
+      <textarea id="noteInput" rows="2" maxlength="500" placeholder="Optioneel"></textarea>
+    </label>
+
+    <div class="field">Categorie
+      <div class="cat-pick">
+        <label class="wel"><input type="radio" name="cat" value="wel" checked><span>Mag wel</span></label>
+        <label class="misschien"><input type="radio" name="cat" value="misschien"><span>Misschien</span></label>
+        <label class="niet"><input type="radio" name="cat" value="niet"><span>Mag niet</span></label>
+      </div>
+    </div>
+
+    <div class="dlg-actions">
+      <button type="button" id="editCancel" class="btn">Annuleren</button>
+      <button type="submit" id="editSave" class="btn primary">Opslaan</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Afspelen -->
+<dialog id="playDlg" class="play">
+  <div class="play-head">
+    <strong id="playTitle"></strong>
+    <button id="playClose" class="icon-btn">✕</button>
+  </div>
+  <video id="player" controls playsinline></video>
+  <p id="playNote" class="note"></p>
+  <div class="move">
+    <button class="btn wel" data-move="wel">Mag wel</button>
+    <button class="btn misschien" data-move="misschien">Misschien</button>
+    <button class="btn niet" data-move="niet">Mag niet</button>
+  </div>
+  <div class="dlg-actions">
+    <button id="playEdit" class="btn">Bewerken</button>
+    <button id="playDelete" class="btn danger">Verwijderen</button>
+  </div>
+</dialog>
+
+<!-- Instellingen -->
+<dialog id="setDlg">
+  <h2>Instellingen</h2>
+  <label class="check"><input type="checkbox" id="blurDefault"> Miniaturen standaard vervagen</label>
+  <div class="field">Pincode
+    <div class="row">
+      <input type="password" id="newPin" inputmode="numeric" maxlength="8" placeholder="4–8 cijfers">
+      <button id="setPin" class="btn">Instellen</button>
+    </div>
+    <button id="clearPin" class="btn small">Pincode verwijderen</button>
+  </div>
+  <div class="field">Delen
+    <div class="row">
+      <button id="exportBtn" class="btn">Exporteren / delen</button>
+      <button id="importBtn" class="btn">Importeren</button>
+      <input type="file" id="importInput" accept=".json,application/json" class="hidden">
+    </div>
+    <label class="check"><input type="checkbox" id="exportFiles" checked> Videobestanden meesturen (groot bestand)</label>
+  </div>
+  <p class="sub" id="storageInfo"></p>
+  <button id="wipeAll" class="btn danger small">Alles wissen</button>
+  <div class="dlg-actions">
+    <button id="setClose" class="btn primary">Klaar</button>
+  </div>
+</dialog>
+
+<div id="toast" class="toast"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
