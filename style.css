@@ -139,3 +139,16 @@ dialog h2 { margin: 0 0 12px; font-size: 1.15rem; }
 .viewer.idle .viewer-close { opacity: 0; }
 .card .more { position: absolute; top: 6px; right: 6px; z-index: 2; width: 32px; height: 32px;
   border-radius: 50%; border: 0; background: #000a; color: #fff; font-size: 1.1rem; cursor: pointer; }
+
+/* Eigen bediening van de speler */
+body.viewing { overflow: hidden; }
+.vbig { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); width: 84px; height: 84px;
+  border-radius: 50%; background: #0009; color: #fff; font-size: 2.2rem; display: none;
+  align-items: center; justify-content: center; pointer-events: none; padding-left: 6px; }
+.viewer.paused .vbig { display: flex; }
+.vbar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 12px;
+  padding: 18px 16px calc(18px + env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, #000c); transition: opacity .3s; touch-action: auto; }
+.viewer.idle .vbar { opacity: 0; }
+.vbar span { color: #fff; font-size: .8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#vSeek { flex: 1; accent-color: var(--accent); height: 28px; }

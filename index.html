@@ -101,7 +101,12 @@
 
 <!-- Volledig scherm afspelen -->
 <div id="viewer" class="viewer hidden">
-  <video id="player" controls playsinline></video>
+  <video id="player" playsinline preload="auto"></video>
+  <div class="vbig" aria-hidden="true">▶</div>
+  <div class="vbar">
+    <input id="vSeek" type="range" min="0" max="1000" step="1" value="0" aria-label="Spoelen">
+    <span id="vTime">0:00</span>
+  </div>
   <button id="viewerClose" class="viewer-close" aria-label="Sluiten">✕</button>
   <div id="viewerPos" class="viewer-pos"></div>
 </div>

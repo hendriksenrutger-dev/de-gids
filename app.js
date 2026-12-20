@@ -212,21 +212,20 @@ $('#editForm').onsubmit = async (e) => {
   } finally { btn.disabled = false; btn.textContent = 'Opslaan'; }
 };
 
-// ---------- Player (volledig scherm) ----------
+// ---------- Player (schermvullend, eigen bediening) ----------
 let playURL = null, idleT = null;
-const viewer = $('#viewer'), player = $('#player');
-const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
-
+const viewer = $('#viewer'), player = $('#player'), seek = $('#vSeek');
 let viewList = [], viewIdx = 0;
+const isOpen = () => !viewer.classList.contains('hidden');
+const fmt = (t) => { t = Math.max(0, Math.floor(t || 0)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
 
 function openPlayer(it) {
   viewList = catList(it.cat);
   viewIdx = Math.max(0, viewList.findIndex((x) => x.id === it.id));
   viewer.classList.remove('hidden');
-  // Moet direct binnen de tik gebeuren, anders blokkeert de browser het.
-  // (Op iPhone gebruiken we geen iOS-speler, zodat swipen blijft werken.)
-  const req = viewer.requestFullscreen || viewer.webkitRequestFullscreen;
-  if (req) Promise.resolve(req.call(viewer)).catch(() => {});
+  document.body.classList.add('viewing');
+  // Terugknop / terugveeg van Android sluit de speler
+  history.pushState({ viewer: 1 }, '');
   showVideo();
 }
 function showVideo() {
@@ -234,6 +233,7 @@ function showVideo() {
   if (playURL) URL.revokeObjectURL(playURL);
   playURL = it.blob ? URL.createObjectURL(it.blob) : null;
   player.src = playURL || it.url;
+  seek.value = 0; $('#vTime').textContent = '0:00';
   player.play().catch(() => {});
   $('#viewerPos').textContent = viewList.length > 1 ? `${viewIdx + 1} / ${viewList.length}` : '';
   poke();
@@ -247,37 +247,54 @@ function bounce() {
   player.classList.add('anim'); player.style.transform = '';
   toast(viewIdx === 0 ? 'Dit is het eerste filmpje' : 'Dit is het laatste filmpje');
 }
+function togglePlay() { if (player.paused) player.play().catch(() => {}); else player.pause(); poke(); }
 
-// Swipen: omhoog/links = volgende, omlaag/rechts = vorige
-let sx = 0, sy = 0, dx = 0, dy = 0, axis = null, swiping = false;
-viewer.addEventListener('touchstart', (e) => {
-  if (e.touches.length !== 1) return;
-  const t = e.touches[0];
-  // Onderste strook is de afspeelbalk: daar niet swipen
-  if (t.clientY > window.innerHeight - 90) return;
-  swiping = true; axis = null; sx = t.clientX; sy = t.clientY; dx = dy = 0;
+player.addEventListener('play', () => viewer.classList.remove('paused'));
+player.addEventListener('pause', () => viewer.classList.add('paused'));
+player.addEventListener('timeupdate', () => {
+  if (!seeking && player.duration) seek.value = (player.currentTime / player.duration) * 1000;
+  $('#vTime').textContent = `${fmt(player.currentTime)} / ${fmt(player.duration)}`;
+});
+let seeking = false;
+seek.addEventListener('input', () => {
+  seeking = true;
+  if (player.duration) player.currentTime = (seek.value / 1000) * player.duration;
+  poke();
+});
+seek.addEventListener('change', () => { seeking = false; });
+
+// Swipen: omhoog/links = volgende, omlaag/rechts = vorige. Tikken = pauze/afspelen.
+let sx = 0, sy = 0, dx = 0, dy = 0, axis = null, swiping = false, pid = null;
+viewer.addEventListener('pointerdown', (e) => {
+  poke();
+  if (e.target.closest('.vbar, .viewer-close') || swiping) return;
+  swiping = true; pid = e.pointerId; axis = null; sx = e.clientX; sy = e.clientY; dx = dy = 0;
   player.classList.remove('anim');
-}, { passive: true });
-viewer.addEventListener('touchmove', (e) => {
-  if (!swiping) return;
-  const t = e.touches[0]; dx = t.clientX - sx; dy = t.clientY - sy;
+  viewer.setPointerCapture?.(e.pointerId);
+});
+viewer.addEventListener('pointermove', (e) => {
+  poke();
+  if (!swiping || e.pointerId !== pid) return;
+  dx = e.clientX - sx; dy = e.clientY - sy;
   if (!axis && Math.hypot(dx, dy) > 12) axis = Math.abs(dy) > Math.abs(dx) ? 'y' : 'x';
   if (axis) player.style.transform = axis === 'y' ? `translateY(${dy}px)` : `translateX(${dx}px)`;
-}, { passive: true });
-viewer.addEventListener('touchend', () => {
-  if (!swiping) return; swiping = false;
-  const d = axis === 'y' ? dy : axis === 'x' ? dx : 0;
+});
+function endSwipe(e) {
+  if (!swiping || e.pointerId !== pid) return; swiping = false;
+  if (!axis) { if (e.type === 'pointerup') togglePlay(); return; }
+  const d = axis === 'y' ? dy : dx;
   const size = axis === 'y' ? window.innerHeight : window.innerWidth;
+  const ax = axis;
   player.classList.add('anim');
   if (Math.abs(d) > Math.min(90, size * 0.18)) {
     const dir = d < 0 ? 1 : -1, n = viewIdx + dir;
     if (n < 0 || n >= viewList.length) { bounce(); return; }
     const out = d < 0 ? -size : size;
-    player.style.transform = axis === 'y' ? `translateY(${out}px)` : `translateX(${out}px)`;
-    player.style.opacity = '0';
+    const tr = (v) => (ax === 'y' ? `translateY(${v}px)` : `translateX(${v}px)`);
+    player.style.transform = tr(out); player.style.opacity = '0';
     setTimeout(() => {
       player.classList.remove('anim');
-      player.style.transform = axis === 'y' ? `translateY(${-out}px)` : `translateX(${-out}px)`;
+      player.style.transform = tr(-out);
       step(dir);
       requestAnimationFrame(() => requestAnimationFrame(() => {
         player.classList.add('anim'); player.style.transform = ''; player.style.opacity = '';
@@ -286,36 +303,33 @@ viewer.addEventListener('touchend', () => {
   } else {
     player.style.transform = '';
   }
-});
+}
+viewer.addEventListener('pointerup', endSwipe);
+viewer.addEventListener('pointercancel', endSwipe);
+
 document.addEventListener('keydown', (e) => {
-  if (viewer.classList.contains('hidden')) return;
-  if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); step(1); }
-  if (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); step(-1); }
+  if (!isOpen()) return;
+  if (e.key === 'Escape') closePlayer();
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); step(1); }
+  else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); step(-1); }
+  else if (e.key === ' ') { e.preventDefault(); togglePlay(); }
 });
 
-function closePlayer() {
-  if (viewer.classList.contains('hidden')) return;
-  viewer.classList.add('hidden');
+function closePlayer(fromHistory = false) {
+  if (!isOpen()) return;
+  viewer.classList.add('hidden'); viewer.classList.remove('paused');
+  document.body.classList.remove('viewing');
   player.classList.remove('anim'); player.style.transform = ''; player.style.opacity = '';
   player.pause(); player.removeAttribute('src'); player.load();
   if (playURL) { URL.revokeObjectURL(playURL); playURL = null; }
-  if (fsEl()) {
-    const exit = document.exitFullscreen || document.webkitExitFullscreen;
-    Promise.resolve(exit.call(document)).catch(() => {});
-  }
+  if (!fromHistory && history.state?.viewer) history.back();
 }
+window.addEventListener('popstate', () => closePlayer(true));
 function poke() {
   viewer.classList.remove('idle'); clearTimeout(idleT);
-  idleT = setTimeout(() => viewer.classList.add('idle'), 2500);
+  idleT = setTimeout(() => { if (!player.paused && !seeking) viewer.classList.add('idle'); }, 2500);
 }
-viewer.addEventListener('pointermove', poke);
-viewer.addEventListener('touchstart', poke, { passive: true });
-$('#viewerClose').onclick = closePlayer;
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePlayer(); });
-// Volledig scherm verlaten = sluiten
-const onFs = () => { if (!fsEl()) closePlayer(); };
-document.addEventListener('fullscreenchange', onFs);
-document.addEventListener('webkitfullscreenchange', onFs);
+$('#viewerClose').onclick = () => closePlayer();
 
 // ---------- Opties per filmpje ----------
 let optItem = null;
