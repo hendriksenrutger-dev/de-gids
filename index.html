@@ -24,13 +24,12 @@
   <button id="coverBtn" class="btn primary">Openen</button>
 </div>
 
-<!-- Pincode-scherm -->
-<div id="lock" class="lock hidden">
+<!-- Geen toegang -->
+<div id="nokey" class="lock hidden">
   <div class="lock-box">
-    <div class="lock-icon">🔒</div>
-    <p id="lockMsg">Voer je pincode in</p>
-    <input id="pinInput" type="password" inputmode="numeric" maxlength="8" autocomplete="off">
-    <button id="pinBtn" class="btn primary">Openen</button>
+    <div class="lock-icon">🔗</div>
+    <p>Geen toegang.</p>
+    <p class="sub">Open De gids via je persoonlijke link.</p>
   </div>
 </div>
 
@@ -52,11 +51,11 @@
   <div id="grid" class="grid"></div>
   <div id="empty" class="empty hidden">
     <p>Nog niets in deze categorie.</p>
-    <p class="sub">Tik op <b>+</b> om een filmpje toe te voegen.</p>
+    <p class="sub owner-only">Tik op <b>+</b> om een filmpje toe te voegen.</p>
   </div>
 </main>
 
-<button id="addBtn" class="fab" title="Filmpje toevoegen">+</button>
+<button id="addBtn" class="fab owner-only" title="Filmpje toevoegen">+</button>
 
 <!-- Toevoegen / bewerken -->
 <dialog id="editDlg">
@@ -125,8 +124,8 @@
   </div>
   <div class="dlg-actions">
     <button id="optPlay" class="btn">▶ Afspelen</button>
-    <button id="optEdit" class="btn">Bewerken</button>
-    <button id="optDelete" class="btn danger">Verwijderen</button>
+    <button id="optEdit" class="btn owner-only">Bewerken</button>
+    <button id="optDelete" class="btn danger owner-only">Verwijderen</button>
   </div>
 </dialog>
 
@@ -134,23 +133,16 @@
 <dialog id="setDlg">
   <h2>Instellingen</h2>
   <label class="check"><input type="checkbox" id="blurDefault"> Miniaturen standaard vervagen</label>
-  <div class="field">Pincode
+  <div class="field owner-only">Back-up en overzetten
     <div class="row">
-      <input type="password" id="newPin" inputmode="numeric" maxlength="8" placeholder="4–8 cijfers">
-      <button id="setPin" class="btn">Instellen</button>
-    </div>
-    <button id="clearPin" class="btn small">Pincode verwijderen</button>
-  </div>
-  <div class="field">Delen
-    <div class="row">
-      <button id="exportBtn" class="btn">Exporteren / delen</button>
-      <button id="importBtn" class="btn">Importeren</button>
+      <button id="exportBtn" class="btn">Back-up maken</button>
+      <button id="importBtn" class="btn">Importeren / overzetten</button>
       <input type="file" id="importInput" accept=".json,application/json" class="hidden">
     </div>
     <label class="check"><input type="checkbox" id="exportFiles" checked> Videobestanden meesturen (groot bestand)</label>
   </div>
-  <p class="sub" id="storageInfo"></p>
-  <button id="wipeAll" class="btn danger small">Alles wissen</button>
+  <p class="sub">De lijst staat online en is gedeeld: wat de ander verplaatst, zie jij ook.</p>
+  <button id="wipeAll" class="btn danger small owner-only">Alles wissen</button>
   <div class="dlg-actions">
     <button id="setClose" class="btn primary">Klaar</button>
   </div>
@@ -158,6 +150,7 @@
 
 <div id="toast" class="toast"></div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
