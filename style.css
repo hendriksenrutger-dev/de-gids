@@ -63,8 +63,7 @@ dialog { background: var(--panel); color: var(--text); border: 0; border-radius:
 dialog::backdrop { background: #000b; backdrop-filter: blur(4px); }
 dialog h2 { margin: 0 0 12px; font-size: 1.15rem; }
 .field { display: block; margin: 12px 0; font-size: .85rem; color: var(--muted); }
-.field input[type=text], .field input[type=url], .field input[type=password], .field textarea,
-.lock input { width: 100%; margin-top: 4px; padding: 10px 12px; border-radius: 10px;
+.field input[type=text], .field input[type=url], .field textarea { width: 100%; margin-top: 4px; padding: 10px 12px; border-radius: 10px;
   border: 1px solid #3a3546; background: var(--bg); color: var(--text); font: inherit; }
 .field input[type=file] { margin-top: 6px; width: 100%; color: var(--text); }
 .row { display: flex; gap: 8px; align-items: center; }
@@ -100,7 +99,7 @@ dialog h2 { margin: 0 0 12px; font-size: 1.15rem; }
   align-items: center; justify-content: center; }
 .lock-box { text-align: center; width: min(300px, 86vw); }
 .lock-icon { font-size: 2.5rem; }
-.lock input { text-align: center; font-size: 1.4rem; letter-spacing: .4em; margin-bottom: 12px; }
+.lock-box p { margin: 12px 0 20px; }
 .lock .btn { width: 100%; }
 
 .toast { position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%) translateY(20px);
@@ -145,3 +144,14 @@ body.viewing { overflow: hidden; }
 .viewer.idle .vbar { opacity: 0; }
 .vbar span { color: #fff; font-size: .8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #vSeek { flex: 1; accent-color: var(--accent); height: 28px; }
+
+/* Rollen: de viewer ziet geen beheerknoppen */
+body.role-viewer .owner-only { display: none !important; }
+.field .sub { margin: 4px 0 8px; }
+
+/* Laden van een filmpje */
+.viewer.loading::after { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px;
+  margin: -22px 0 0 -22px; border-radius: 50%; border: 4px solid #fff3; border-top-color: #fff;
+  animation: spin .8s linear infinite; pointer-events: none; }
+.viewer.loading .vbig { display: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
