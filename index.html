@@ -68,18 +68,19 @@
       <label><input type="radio" name="src" value="url"> Link</label>
     </div>
 
-    <label class="field" id="fileField">Videobestand
-      <input type="file" id="fileInput" accept="video/*">
+    <label class="field" id="fileField">Videobestand(en) — je kunt er meerdere tegelijk kiezen
+      <input type="file" id="fileInput" accept="video/*" multiple>
+      <span id="fileCount" class="sub"></span>
     </label>
     <label class="field hidden" id="urlField">Link naar video (bijv. .mp4)
       <input type="url" id="urlInput" placeholder="https://…">
     </label>
 
-    <label class="field">Titel
+    <label class="field" id="titleField">Titel
       <input type="text" id="titleInput" maxlength="80" placeholder="Korte omschrijving">
     </label>
 
-    <label class="field">Notitie
+    <label class="field" id="noteField">Notitie
       <textarea id="noteInput" rows="2" maxlength="500" placeholder="Optioneel"></textarea>
     </label>
 
@@ -98,22 +99,28 @@
   </form>
 </dialog>
 
-<!-- Afspelen -->
-<dialog id="playDlg" class="play">
-  <div class="play-head">
-    <strong id="playTitle"></strong>
-    <button id="playClose" class="icon-btn">✕</button>
-  </div>
+<!-- Volledig scherm afspelen -->
+<div id="viewer" class="viewer hidden">
   <video id="player" controls playsinline></video>
-  <p id="playNote" class="note"></p>
+  <button id="viewerClose" class="viewer-close" aria-label="Sluiten">✕</button>
+</div>
+
+<!-- Opties per filmpje -->
+<dialog id="optDlg">
+  <div class="play-head">
+    <strong id="optTitle"></strong>
+    <button id="optClose" class="icon-btn">✕</button>
+  </div>
+  <p id="optNote" class="note"></p>
   <div class="move">
     <button class="btn wel" data-move="wel">Mag wel</button>
     <button class="btn misschien" data-move="misschien">Misschien</button>
     <button class="btn niet" data-move="niet">Mag niet</button>
   </div>
   <div class="dlg-actions">
-    <button id="playEdit" class="btn">Bewerken</button>
-    <button id="playDelete" class="btn danger">Verwijderen</button>
+    <button id="optPlay" class="btn">▶ Afspelen</button>
+    <button id="optEdit" class="btn">Bewerken</button>
+    <button id="optDelete" class="btn danger">Verwijderen</button>
   </div>
 </dialog>
 

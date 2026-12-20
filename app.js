@@ -35,7 +35,7 @@ let items = [];
 let current = localStorage.getItem('cat') || 'wel';
 let blurOn = localStorage.getItem('blur') === '1';
 let editing = null;   // item being edited, or null for new
-let playing = null;
+
 const urls = new Map(); // id -> object URL for thumbs
 
 // ---------- Helpers ----------
@@ -108,7 +108,10 @@ function render() {
       b.onclick = (e) => { e.stopPropagation(); move(it, c); };
       quick.append(b);
     }
-    card.append(thumb, meta, quick);
+    const more = document.createElement('button'); more.className = 'more'; more.textContent = '⋯';
+    more.title = 'Opties';
+    more.onclick = (e) => { e.stopPropagation(); openOptions(it); };
+    card.append(more, thumb, meta, quick);
     card.onclick = () => openPlayer(it);
     grid.append(card);
   }
@@ -141,6 +144,7 @@ function openEdit(it = null) {
   $('#editForm').reset();
   $('#editTitle').textContent = it ? 'Bewerken' : 'Filmpje toevoegen';
   $('#sourceSwitch').classList.toggle('hidden', !!it);
+  $('#titleField').classList.remove('hidden'); $('#fileCount').textContent = '';
   if (it) {
     $('#fileField').classList.add('hidden'); $('#urlField').classList.toggle('hidden', !it.url);
     $('#urlInput').value = it.url || '';
@@ -154,9 +158,13 @@ function openEdit(it = null) {
 }
 $('#addBtn').onclick = () => openEdit();
 $('#editCancel').onclick = () => $('#editDlg').close();
+const baseName = (n) => n.replace(/\.[^.]+$/, '');
 $('#fileInput').onchange = () => {
-  const f = $('#fileInput').files[0];
-  if (f && !$('#titleInput').value) $('#titleInput').value = f.name.replace(/\.[^.]+$/, '');
+  const fs = $('#fileInput').files;
+  const multi = fs.length > 1;
+  $('#titleField').classList.toggle('hidden', multi);
+  $('#fileCount').textContent = multi ? `${fs.length} filmpjes gekozen — de bestandsnamen worden de titels` : '';
+  if (fs.length === 1 && !$('#titleInput').value) $('#titleInput').value = baseName(fs[0].name);
 };
 
 $('#editForm').onsubmit = async (e) => {
@@ -171,56 +179,100 @@ $('#editForm').onsubmit = async (e) => {
       await put(editing);
     } else {
       const src = document.querySelector('input[name=src]:checked').value;
-      const it = { id: uid(), cat, title, note, created: Date.now(), updated: Date.now() };
       if (src === 'file') {
-        const f = $('#fileInput').files[0];
-        if (!f) { toast('Kies eerst een videobestand'); return; }
-        it.blob = f; it.type = f.type;
-        const u = URL.createObjectURL(f);
-        it.thumb = await makeThumb(u); URL.revokeObjectURL(u);
+        const fs = [...$('#fileInput').files];
+        if (!fs.length) { toast('Kies eerst een videobestand'); return; }
+        let i = 0;
+        for (const f of fs) {
+          i++; btn.textContent = fs.length > 1 ? `Opslaan ${i}/${fs.length}…` : 'Opslaan…';
+          const now = Date.now();
+          const it = { id: uid(), cat, note, created: now, updated: now + i,
+            title: fs.length > 1 ? baseName(f.name) : (title || baseName(f.name)), blob: f, type: f.type };
+          const u = URL.createObjectURL(f);
+          it.thumb = await makeThumb(u); URL.revokeObjectURL(u);
+          await put(it);
+        }
+        if (fs.length > 1) toast(`${fs.length} filmpjes opgeslagen in ${CATS[cat]}`);
       } else {
         const url = $('#urlInput').value.trim();
         if (!/^https?:\/\//i.test(url)) { toast('Vul een geldige link in'); return; }
-        it.url = url; it.thumb = await makeThumb(url);
+        const it = { id: uid(), cat, title, note, created: Date.now(), updated: Date.now(), url };
+        it.thumb = await makeThumb(url);
+        await put(it);
       }
-      await put(it);
       current = cat; localStorage.setItem('cat', cat);
     }
     $('#editDlg').close();
     await load();
-    toast('Opgeslagen');
+    if (!document.querySelector('#toast.show')) toast('Opgeslagen');
   } catch (err) {
     console.error(err); toast('Opslaan mislukt: ' + (err.name === 'QuotaExceededError' ? 'geen opslagruimte' : err.message));
-  } finally { btn.disabled = false; }
+  } finally { btn.disabled = false; btn.textContent = 'Opslaan'; }
 };
 
-// ---------- Player ----------
-let playURL = null;
+// ---------- Player (volledig scherm) ----------
+let playURL = null, idleT = null;
+const viewer = $('#viewer'), player = $('#player');
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+
 function openPlayer(it) {
-  playing = it;
-  $('#playTitle').textContent = it.title || 'Zonder titel';
-  $('#playNote').textContent = it.note || '';
   if (playURL) URL.revokeObjectURL(playURL);
   playURL = it.blob ? URL.createObjectURL(it.blob) : null;
-  $('#player').src = playURL || it.url;
-  document.querySelectorAll('[data-move]').forEach((b) => b.classList.toggle('cur', b.dataset.move === it.cat));
-  $('#playDlg').showModal();
+  player.src = playURL || it.url;
+  viewer.classList.remove('hidden');
+  // Moet direct binnen de tik gebeuren, anders blokkeert de browser het
+  const req = viewer.requestFullscreen || viewer.webkitRequestFullscreen;
+  if (req) {
+    Promise.resolve(req.call(viewer)).catch(() => {});
+  } else if (player.webkitEnterFullscreen) { // iPhone
+    player.addEventListener('loadedmetadata', () => { try { player.webkitEnterFullscreen(); } catch {} }, { once: true });
+  }
+  player.play().catch(() => {});
+  poke();
 }
 function closePlayer() {
-  const p = $('#player'); p.pause(); p.removeAttribute('src'); p.load();
+  if (viewer.classList.contains('hidden')) return;
+  viewer.classList.add('hidden');
+  player.pause(); player.removeAttribute('src'); player.load();
   if (playURL) { URL.revokeObjectURL(playURL); playURL = null; }
-  $('#playDlg').close();
+  if (fsEl()) {
+    const exit = document.exitFullscreen || document.webkitExitFullscreen;
+    Promise.resolve(exit.call(document)).catch(() => {});
+  }
 }
-$('#playClose').onclick = closePlayer;
-$('#playDlg').addEventListener('cancel', (e) => { e.preventDefault(); closePlayer(); });
+function poke() {
+  viewer.classList.remove('idle'); clearTimeout(idleT);
+  idleT = setTimeout(() => viewer.classList.add('idle'), 2500);
+}
+viewer.addEventListener('pointermove', poke);
+viewer.addEventListener('touchstart', poke, { passive: true });
+$('#viewerClose').onclick = closePlayer;
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePlayer(); });
+// Volledig scherm verlaten = sluiten
+const onFs = () => { if (!fsEl()) closePlayer(); };
+document.addEventListener('fullscreenchange', onFs);
+document.addEventListener('webkitfullscreenchange', onFs);
+player.addEventListener('webkitendfullscreen', closePlayer); // iPhone
+
+// ---------- Opties per filmpje ----------
+let optItem = null;
+function openOptions(it) {
+  optItem = it;
+  $('#optTitle').textContent = it.title || 'Zonder titel';
+  $('#optNote').textContent = it.note || '';
+  document.querySelectorAll('[data-move]').forEach((b) => b.classList.toggle('cur', b.dataset.move === it.cat));
+  $('#optDlg').showModal();
+}
+$('#optClose').onclick = () => $('#optDlg').close();
 document.querySelectorAll('[data-move]').forEach((b) => b.onclick = async () => {
-  await move(playing, b.dataset.move);
-  document.querySelectorAll('[data-move]').forEach((x) => x.classList.toggle('cur', x.dataset.move === playing.cat));
+  await move(optItem, b.dataset.move);
+  document.querySelectorAll('[data-move]').forEach((x) => x.classList.toggle('cur', x.dataset.move === optItem.cat));
 });
-$('#playEdit').onclick = () => { const it = playing; closePlayer(); openEdit(it); };
-$('#playDelete').onclick = async () => {
+$('#optPlay').onclick = () => { $('#optDlg').close(); openPlayer(optItem); };
+$('#optEdit').onclick = () => { $('#optDlg').close(); openEdit(optItem); };
+$('#optDelete').onclick = async () => {
   if (!confirm('Dit filmpje verwijderen?')) return;
-  const id = playing.id; closePlayer();
+  const id = optItem.id; $('#optDlg').close();
   if (urls.has(id)) { URL.revokeObjectURL(urls.get(id)); urls.delete(id); }
   await del(id); await load(); toast('Verwijderd');
 };
@@ -319,7 +371,7 @@ async function unlockFlow() {
 // Opnieuw vergrendelen als de app naar de achtergrond gaat
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && localStorage.getItem('pin')) {
-    if ($('#playDlg').open) closePlayer();
+    closePlayer(); if ($('#optDlg').open) $('#optDlg').close();
     unlockFlow();
   }
 });
