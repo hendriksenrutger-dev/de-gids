@@ -50,13 +50,6 @@ body { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
 .card .meta { padding: 8px 10px 10px; }
 .card .t { font-size: .92rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .n { font-size: .78rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card .quick { display: flex; gap: 4px; padding: 0 8px 8px; }
-.card .quick button { flex: 1; border: 0; border-radius: 8px; padding: 6px 0; font-size: .75rem;
-  background: var(--panel2); color: var(--muted); cursor: pointer; }
-.card .quick button.cur { color: #111; font-weight: 700; }
-.card .quick button.wel.cur { background: var(--wel); }
-.card .quick button.misschien.cur { background: var(--misschien); }
-.card .quick button.niet.cur { background: var(--niet); }
 
 .empty { text-align: center; color: var(--muted); padding: 60px 20px; }
 .sub { color: var(--muted); font-size: .85rem; }

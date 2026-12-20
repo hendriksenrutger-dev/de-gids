@@ -100,18 +100,10 @@ function render() {
     const t = document.createElement('div'); t.className = 't'; t.textContent = it.title || 'Zonder titel';
     const n = document.createElement('div'); n.className = 'n'; n.textContent = it.note || '';
     meta.append(t, n);
-    const quick = document.createElement('div'); quick.className = 'quick';
-    for (const [c, label] of Object.entries(CATS)) {
-      const b = document.createElement('button');
-      b.className = c + (it.cat === c ? ' cur' : '');
-      b.textContent = { wel: 'Wel', misschien: 'Misschien', niet: 'Niet' }[c];
-      b.onclick = (e) => { e.stopPropagation(); move(it, c); };
-      quick.append(b);
-    }
     const more = document.createElement('button'); more.className = 'more'; more.textContent = '⋯';
     more.title = 'Opties';
     more.onclick = (e) => { e.stopPropagation(); openOptions(it); };
-    card.append(more, thumb, meta, quick);
+    card.append(more, thumb, meta);
     card.onclick = () => openPlayer(it);
     grid.append(card);
   }
