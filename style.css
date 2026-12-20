@@ -145,3 +145,5 @@ body.viewing { overflow: hidden; }
 .viewer.idle .vbar { opacity: 0; }
 .vbar span { color: #fff; font-size: .8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #vSeek { flex: 1; accent-color: var(--accent); height: 28px; }
+
+.viewer-mode .owner-only { display: none !important; }

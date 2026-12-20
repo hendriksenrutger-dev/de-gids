@@ -1,34 +1,72 @@
 'use strict';
-/* De gids — alles blijft lokaal op dit toestel (IndexedDB). */
+/* De gids — gedeelde lijst in Supabase. Toegang via een persoonlijke link (#k=sleutel). */
 
 const CATS = { wel: 'Mag wel', misschien: 'Misschien', niet: 'Mag niet' };
 const $ = (s) => document.querySelector(s);
 
-// ---------- IndexedDB ----------
-const DB_NAME = 'welniet', STORE = 'videos';
-let dbP;
-function db() {
-  dbP ??= new Promise((res, rej) => {
-    const r = indexedDB.open(DB_NAME, 1);
-    r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'id' });
-    r.onsuccess = () => res(r.result);
-    r.onerror = () => rej(r.error);
-  });
-  return dbP;
+// ---------- Supabase ----------
+const SB_URL = 'https://kegpsbtlfnqxrwiaeovc.supabase.co';
+const SB_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtlZ3BzYnRsZm5xeHJ3aWFlb3ZjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY1MjY0MzEsImV4cCI6MjA5MjEwMjQzMX0.fIPhKYNaA8B1if5l3iPE7eXzSyR5gdO9c8GHtNOA6co';
+const TABLE = 'gids_items', BUCKET = 'gids';
+
+// Sleutel uit de link halen en onthouden (zodat de app ook vanaf het beginscherm werkt)
+let gidsKey = new URLSearchParams(location.hash.slice(1)).get('k');
+if (gidsKey) {
+  localStorage.setItem('gidsKey', gidsKey);
+  history.replaceState(null, '', location.pathname + location.search);
+} else gidsKey = localStorage.getItem('gidsKey');
+
+const sb = gidsKey ? supabase.createClient(SB_URL, SB_ANON, {
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  global: { headers: { 'x-gids-key': gidsKey } },
+}) : null;
+let role = null; // 'owner' | 'viewer' | null
+const isOwner = () => role === 'owner';
+
+async function whoami() {
+  if (!sb) return null;
+  const { data, error } = await sb.rpc('gids_role');
+  if (error) throw error;
+  return data || null;
 }
-async function tx(mode, fn) {
-  const d = await db();
-  return new Promise((res, rej) => {
-    const t = d.transaction(STORE, mode);
-    const out = fn(t.objectStore(STORE));
-    t.oncomplete = () => res(out && 'result' in out ? out.result : undefined);
-    t.onerror = () => rej(t.error);
-  });
+async function getAll() {
+  const { data, error } = await sb.from(TABLE).select('*');
+  if (error) throw error;
+  return data;
 }
-const getAll = () => tx('readonly', (s) => s.getAll());
-const put = (v) => tx('readwrite', (s) => s.put(v));
-const del = (id) => tx('readwrite', (s) => s.delete(id));
-const clear = () => tx('readwrite', (s) => s.clear());
+async function insertItem(it, file) {
+  if (file) {
+    const path = it.id;
+    const { error: e1 } = await sb.storage.from(BUCKET).upload(path, file, { upsert: true, contentType: it.type || file.type || 'video/mp4' });
+    if (e1) throw e1;
+    it.path = path;
+  }
+  const { error } = await sb.from(TABLE).upsert(rowOf(it));
+  if (error) throw error;
+}
+async function updateItem(it) {
+  const patch = isOwner() ? rowOf(it) : { cat: it.cat, updated: it.updated };
+  const { error } = await sb.from(TABLE).update(patch).eq('id', it.id);
+  if (error) throw error;
+}
+async function deleteItem(it) {
+  if (it.path) { const { error } = await sb.storage.from(BUCKET).remove([it.path]); if (error) throw error; }
+  const { error } = await sb.from(TABLE).delete().eq('id', it.id);
+  if (error) throw error;
+}
+const rowOf = (it) => ({ id: it.id, cat: it.cat, title: it.title || '', note: it.note || '', url: it.url || null,
+  path: it.path || null, type: it.type || null, thumb: it.thumb || null, created: it.created, updated: it.updated });
+
+// Videobestanden ophalen (met sleutel) en in het geheugen bewaren
+const blobs = new Map();
+async function getBlob(it) {
+  if (!blobs.has(it.id)) {
+    const { data, error } = await sb.storage.from(BUCKET).download(it.path);
+    if (error) throw error;
+    blobs.set(it.id, data);
+  }
+  return blobs.get(it.id);
+}
 
 // ---------- State ----------
 let items = [];
@@ -36,17 +74,12 @@ let current = localStorage.getItem('cat') || 'wel';
 let blurOn = localStorage.getItem('blur') === '1';
 let editing = null;   // item being edited, or null for new
 
-const urls = new Map(); // id -> object URL for thumbs
 
 // ---------- Helpers ----------
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
   clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2200);
-}
-async function sha(s) {
-  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('wn:' + s));
-  return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 function blobToDataURL(b) {
   return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
@@ -64,10 +97,10 @@ function makeThumb(src) {
     v.onloadedmetadata = () => { v.currentTime = Math.min(2, (v.duration || 2) * 0.25); };
     v.onseeked = () => {
       try {
-        const w = 480, h = Math.round(w * (v.videoHeight / v.videoWidth || 9 / 16));
+        const w = 360, h = Math.round(w * (v.videoHeight / v.videoWidth || 9 / 16));
         const c = document.createElement('canvas'); c.width = w; c.height = h;
         c.getContext('2d').drawImage(v, 0, 0, w, h);
-        c.toBlob((b) => finish(b), 'image/jpeg', 0.75);
+        finish(c.toDataURL('image/jpeg', 0.7));
       } catch { finish(null); }
     };
     v.onerror = () => finish(null);
@@ -90,8 +123,7 @@ function render() {
     card.className = 'card';
     const thumb = document.createElement('div'); thumb.className = 'thumb';
     if (it.thumb) {
-      if (!urls.has(it.id)) urls.set(it.id, URL.createObjectURL(it.thumb));
-      const img = document.createElement('img'); img.src = urls.get(it.id); img.alt = ''; thumb.append(img);
+      const img = document.createElement('img'); img.src = it.thumb; img.alt = ''; thumb.append(img);
     } else {
       const ph = document.createElement('span'); ph.className = 'ph'; ph.textContent = it.url ? '🔗' : '🎬'; thumb.append(ph);
     }
@@ -111,12 +143,17 @@ function render() {
 
 function catList(cat) { return items.filter((i) => i.cat === cat).sort((a, b) => b.updated - a.updated); }
 
-async function load() { items = await getAll(); render(); }
+async function load() {
+  try { items = await getAll(); render(); }
+  catch (err) { console.error(err); toast('Laden mislukt: ' + err.message); }
+}
 
 async function move(it, cat) {
   if (it.cat === cat) return;
-  it.cat = cat; it.updated = Date.now();
-  await put(it); render(); toast('Verplaatst naar ' + CATS[cat]);
+  const prev = it.cat;
+  it.cat = cat; it.updated = Date.now(); render();
+  try { await updateItem(it); toast('Verplaatst naar ' + CATS[cat]); }
+  catch (err) { console.error(err); it.cat = prev; render(); toast('Verplaatsen mislukt: ' + err.message); }
 }
 
 // ---------- Tabs ----------
@@ -170,7 +207,7 @@ $('#editForm').onsubmit = async (e) => {
     if (editing) {
       Object.assign(editing, { cat, title, note, updated: Date.now() });
       if (editing.url) editing.url = $('#urlInput').value.trim() || editing.url;
-      await put(editing);
+      await updateItem(editing);
     } else {
       const src = document.querySelector('input[name=src]:checked').value;
       if (src === 'file') {
@@ -180,11 +217,13 @@ $('#editForm').onsubmit = async (e) => {
         for (const f of fs) {
           i++; btn.textContent = fs.length > 1 ? `Opslaan ${i}/${fs.length}…` : 'Opslaan…';
           const now = Date.now();
+          if (f.size > 50 * 1048576) { toast(`${f.name} is groter dan 50 MB en is overgeslagen`); continue; }
           const it = { id: uid(), cat, note, created: now, updated: now + i,
-            title: fs.length > 1 ? baseName(f.name) : (title || baseName(f.name)), blob: f, type: f.type };
+            title: fs.length > 1 ? baseName(f.name) : (title || baseName(f.name)), type: f.type };
           const u = URL.createObjectURL(f);
           it.thumb = await makeThumb(u); URL.revokeObjectURL(u);
-          await put(it);
+          await insertItem(it, f);
+          blobs.set(it.id, f);
         }
         if (fs.length > 1) toast(`${fs.length} filmpjes opgeslagen in ${CATS[cat]}`);
       } else {
@@ -192,7 +231,7 @@ $('#editForm').onsubmit = async (e) => {
         if (!/^https?:\/\//i.test(url)) { toast('Vul een geldige link in'); return; }
         const it = { id: uid(), cat, title, note, created: Date.now(), updated: Date.now(), url };
         it.thumb = await makeThumb(url);
-        await put(it);
+        await insertItem(it);
       }
       current = cat; localStorage.setItem('cat', cat);
     }
@@ -200,7 +239,7 @@ $('#editForm').onsubmit = async (e) => {
     await load();
     if (!document.querySelector('#toast.show')) toast('Opgeslagen');
   } catch (err) {
-    console.error(err); toast('Opslaan mislukt: ' + (err.name === 'QuotaExceededError' ? 'geen opslagruimte' : err.message));
+    console.error(err); toast('Opslaan mislukt: ' + err.message);
   } finally { btn.disabled = false; btn.textContent = 'Opslaan'; }
 };
 
@@ -220,12 +259,19 @@ function openPlayer(it) {
   history.pushState({ viewer: 1 }, '');
   showVideo();
 }
-function showVideo() {
+async function showVideo() {
   const it = viewList[viewIdx];
-  if (playURL) URL.revokeObjectURL(playURL);
-  playURL = it.blob ? URL.createObjectURL(it.blob) : null;
-  player.src = playURL || it.url;
+  if (playURL) { URL.revokeObjectURL(playURL); playURL = null; }
   seek.value = 0; $('#vTime').textContent = '0:00';
+  player.removeAttribute('src');
+  if (it.path) {
+    $('#vTime').textContent = 'Laden…';
+    try {
+      const b = await getBlob(it);
+      if (viewList[viewIdx] !== it || !isOpen()) return; // intussen weggeveegd of gesloten
+      playURL = URL.createObjectURL(b); player.src = playURL;
+    } catch (err) { console.error(err); toast('Filmpje laden mislukt'); return; }
+  } else player.src = it.url;
   player.play().catch(() => {});
   $('#viewerPos').textContent = viewList.length > 1 ? `${viewIdx + 1} / ${viewList.length}` : '';
   poke();
@@ -341,40 +387,30 @@ $('#optPlay').onclick = () => { $('#optDlg').close(); openPlayer(optItem); };
 $('#optEdit').onclick = () => { $('#optDlg').close(); openEdit(optItem); };
 $('#optDelete').onclick = async () => {
   if (!confirm('Dit filmpje verwijderen?')) return;
-  const id = optItem.id; $('#optDlg').close();
-  if (urls.has(id)) { URL.revokeObjectURL(urls.get(id)); urls.delete(id); }
-  await del(id); await load(); toast('Verwijderd');
+  const it = optItem; $('#optDlg').close();
+  try { await deleteItem(it); blobs.delete(it.id); await load(); toast('Verwijderd'); }
+  catch (err) { console.error(err); toast('Verwijderen mislukt: ' + err.message); }
 };
 
 // ---------- Settings ----------
-async function storageInfo() {
-  if (!navigator.storage?.estimate) return;
-  const { usage = 0, quota = 0 } = await navigator.storage.estimate();
-  const mb = (n) => (n / 1048576).toFixed(0) + ' MB';
-  $('#storageInfo').textContent = `Opslag: ${mb(usage)} gebruikt van ca. ${mb(quota)}. Alles staat alleen op dit toestel.`;
-}
 $('#settingsBtn').onclick = () => {
   $('#blurDefault').checked = localStorage.getItem('blur') === '1';
-  $('#newPin').value = '';
-  storageInfo();
-  navigator.storage?.persist?.();
   $('#setDlg').showModal();
 };
 $('#setClose').onclick = () => $('#setDlg').close();
 $('#blurDefault').onchange = (e) => { localStorage.setItem('blur', e.target.checked ? '1' : '0'); blurOn = e.target.checked; render(); };
-$('#setPin').onclick = async () => {
-  const p = $('#newPin').value.trim();
-  if (!/^\d{4,8}$/.test(p)) return toast('Pincode moet 4–8 cijfers zijn');
-  localStorage.setItem('pin', await sha(p)); $('#newPin').value = ''; toast('Pincode ingesteld');
-};
-$('#clearPin').onclick = () => { localStorage.removeItem('pin'); toast('Pincode verwijderd'); };
 $('#wipeAll').onclick = async () => {
   if (!confirm('Echt ALLE filmpjes wissen? Dit kan niet ongedaan worden.')) return;
-  await clear(); urls.forEach((u) => URL.revokeObjectURL(u)); urls.clear();
-  await load(); $('#setDlg').close(); toast('Alles gewist');
+  try {
+    const paths = items.map((i) => i.path).filter(Boolean);
+    if (paths.length) { const { error } = await sb.storage.from(BUCKET).remove(paths); if (error) throw error; }
+    const { error } = await sb.from(TABLE).delete().neq('id', '');
+    if (error) throw error;
+    blobs.clear(); await load(); $('#setDlg').close(); toast('Alles gewist');
+  } catch (err) { console.error(err); toast('Wissen mislukt: ' + err.message); }
 };
 
-// ---------- Export / import (delen) ----------
+// ---------- Export (back-up) / import (overzetten) ----------
 $('#exportBtn').onclick = async () => {
   const withFiles = $('#exportFiles').checked;
   toast('Bezig met exporteren…');
@@ -384,9 +420,8 @@ $('#exportBtn').onclick = async () => {
       if (!withFiles && !it.url) continue; // alleen links zonder bestanden
       out.push({
         id: it.id, cat: it.cat, title: it.title, note: it.note, url: it.url || null,
-        created: it.created, updated: it.updated, type: it.type || null,
-        thumb: it.thumb ? await blobToDataURL(it.thumb) : null,
-        blob: withFiles && it.blob ? await blobToDataURL(it.blob) : null,
+        created: it.created, updated: it.updated, type: it.type || null, thumb: it.thumb || null,
+        blob: withFiles && it.path ? await blobToDataURL(await getBlob(it)) : null,
       });
     }
     const json = JSON.stringify({ app: 'welniet', version: 1, exported: Date.now(), items: out });
@@ -398,51 +433,41 @@ $('#exportBtn').onclick = async () => {
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name;
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     toast(`${out.length} filmpje(s) geëxporteerd`);
-  } catch (err) { console.error(err); toast('Exporteren mislukt (te groot?)'); }
+  } catch (err) { console.error(err); toast('Exporteren mislukt: ' + err.message); }
 };
 $('#importBtn').onclick = () => $('#importInput').click();
 $('#importInput').onchange = async () => {
   const f = $('#importInput').files[0]; $('#importInput').value = '';
   if (!f) return;
+  const btn = $('#importBtn'); btn.disabled = true;
   try {
     const data = JSON.parse(await f.text());
     if (data.app !== 'welniet' || !Array.isArray(data.items)) throw new Error('Geen geldig bestand');
-    let n = 0;
-    for (const x of data.items) {
-      if (!CATS[x.cat]) continue;
+    let n = 0, skipped = 0;
+    const list = data.items.filter((x) => CATS[x.cat]);
+    for (const x of list) {
+      btn.textContent = `Overzetten ${n + skipped + 1}/${list.length}…`;
       const it = { id: String(x.id || uid()), cat: x.cat, title: String(x.title || ''), note: String(x.note || ''),
         created: x.created || Date.now(), updated: x.updated || Date.now() };
       if (x.url && /^https?:\/\//i.test(x.url)) it.url = x.url;
-      if (x.blob) { it.blob = await dataURLToBlob(x.blob); it.type = x.type; }
-      if (!it.url && !it.blob) continue;
-      if (x.thumb) it.thumb = await dataURLToBlob(x.thumb);
-      await put(it); n++;
+      let blob = null;
+      if (x.blob) { blob = await dataURLToBlob(x.blob); it.type = x.type || blob.type; }
+      if (!it.url && !blob) { skipped++; continue; }
+      if (blob && blob.size > 50 * 1048576) { skipped++; continue; }
+      if (x.thumb) it.thumb = typeof x.thumb === 'string' && x.thumb.startsWith('data:image') ? x.thumb : null;
+      await insertItem(it, blob);
+      if (blob) blobs.set(it.id, blob);
+      n++;
     }
-    await load(); $('#setDlg').close(); toast(`${n} filmpje(s) geïmporteerd`);
+    await load(); $('#setDlg').close();
+    toast(`${n} filmpje(s) overgezet` + (skipped ? `, ${skipped} overgeslagen` : ''));
   } catch (err) { console.error(err); toast('Importeren mislukt: ' + err.message); }
+  finally { btn.disabled = false; btn.textContent = 'Importeren / overzetten'; }
 };
 
-// ---------- Lock ----------
-async function unlockFlow() {
-  const pin = localStorage.getItem('pin');
-  if (!pin) return;
-  $('#lock').classList.remove('hidden');
-  $('#pinInput').value = ''; setTimeout(() => $('#pinInput').focus(), 50);
-  return new Promise((res) => {
-    const tryIt = async () => {
-      if (await sha($('#pinInput').value) === pin) { $('#lock').classList.add('hidden'); res(); }
-      else { $('#lockMsg').textContent = 'Onjuiste pincode'; $('#pinInput').value = ''; }
-    };
-    $('#pinBtn').onclick = tryIt;
-    $('#pinInput').onkeydown = (e) => { if (e.key === 'Enter') tryIt(); };
-  });
-}
-// Opnieuw vergrendelen als de app naar de achtergrond gaat
+// Lijst verversen als je terugkomt in de app (zodat je ziet wat de ander verplaatst heeft)
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && localStorage.getItem('pin')) {
-    closePlayer(); if ($('#optDlg').open) $('#optDlg').close();
-    unlockFlow();
-  }
+  if (!document.hidden && role && !isOpen()) load();
 });
 
 // ---------- Start ----------
@@ -453,4 +478,10 @@ function coverFlow() {
     c.onclick = () => { c.classList.add('hidden'); res(); };
   });
 }
-coverFlow().then(unlockFlow).then(load);
+async function access() {
+  try { role = await whoami(); } catch (err) { console.error(err); role = null; }
+  document.body.classList.toggle('viewer-mode', role !== 'owner');
+  if (!role) { $('#nokey').classList.remove('hidden'); return false; }
+  return true;
+}
+coverFlow().then(access).then((ok) => { if (ok) load(); });

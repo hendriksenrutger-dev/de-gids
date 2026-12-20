@@ -1,4 +1,4 @@
-const CACHE = 'welniet-v6';
+const CACHE = 'welniet-v7';
 const ASSETS = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/voorkant.jpg'];
 
