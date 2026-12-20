@@ -126,7 +126,13 @@ dialog h2 { margin: 0 0 12px; font-size: 1.15rem; }
 
 .viewer { position: fixed; inset: 0; z-index: 120; background: #000; display: flex;
   align-items: center; justify-content: center; }
-.viewer video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+.viewer { touch-action: none; overflow: hidden; }
+.viewer video { width: 100%; height: 100%; object-fit: contain; background: #000; will-change: transform; }
+.viewer video.anim { transition: transform .22s ease-out, opacity .22s; }
+.viewer-pos { position: absolute; top: calc(20px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  background: #0008; color: #fff; padding: 4px 12px; border-radius: 12px; font-size: .85rem;
+  pointer-events: none; transition: opacity .3s; }
+.viewer.idle .viewer-pos { opacity: 0; }
 .viewer-close { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px;
   width: 44px; height: 44px; border-radius: 50%; border: 0; background: #0008; color: #fff;
   font-size: 1.2rem; cursor: pointer; transition: opacity .3s; }

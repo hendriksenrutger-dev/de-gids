@@ -83,7 +83,7 @@ function render() {
   const grid = $('#grid');
   grid.classList.toggle('blurred', blurOn);
   grid.innerHTML = '';
-  const list = items.filter((i) => i.cat === current).sort((a, b) => b.updated - a.updated);
+  const list = catList(current);
   $('#empty').classList.toggle('hidden', list.length > 0);
   for (const it of list) {
     const card = document.createElement('div');
@@ -116,6 +116,8 @@ function render() {
     grid.append(card);
   }
 }
+
+function catList(cat) { return items.filter((i) => i.cat === cat).sort((a, b) => b.updated - a.updated); }
 
 async function load() { items = await getAll(); render(); }
 
@@ -215,24 +217,86 @@ let playURL = null, idleT = null;
 const viewer = $('#viewer'), player = $('#player');
 const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
 
+let viewList = [], viewIdx = 0;
+
 function openPlayer(it) {
+  viewList = catList(it.cat);
+  viewIdx = Math.max(0, viewList.findIndex((x) => x.id === it.id));
+  viewer.classList.remove('hidden');
+  // Moet direct binnen de tik gebeuren, anders blokkeert de browser het.
+  // (Op iPhone gebruiken we geen iOS-speler, zodat swipen blijft werken.)
+  const req = viewer.requestFullscreen || viewer.webkitRequestFullscreen;
+  if (req) Promise.resolve(req.call(viewer)).catch(() => {});
+  showVideo();
+}
+function showVideo() {
+  const it = viewList[viewIdx];
   if (playURL) URL.revokeObjectURL(playURL);
   playURL = it.blob ? URL.createObjectURL(it.blob) : null;
   player.src = playURL || it.url;
-  viewer.classList.remove('hidden');
-  // Moet direct binnen de tik gebeuren, anders blokkeert de browser het
-  const req = viewer.requestFullscreen || viewer.webkitRequestFullscreen;
-  if (req) {
-    Promise.resolve(req.call(viewer)).catch(() => {});
-  } else if (player.webkitEnterFullscreen) { // iPhone
-    player.addEventListener('loadedmetadata', () => { try { player.webkitEnterFullscreen(); } catch {} }, { once: true });
-  }
   player.play().catch(() => {});
+  $('#viewerPos').textContent = viewList.length > 1 ? `${viewIdx + 1} / ${viewList.length}` : '';
   poke();
 }
+function step(dir) {
+  const n = viewIdx + dir;
+  if (n < 0 || n >= viewList.length) { bounce(); return false; }
+  viewIdx = n; showVideo(); return true;
+}
+function bounce() {
+  player.classList.add('anim'); player.style.transform = '';
+  toast(viewIdx === 0 ? 'Dit is het eerste filmpje' : 'Dit is het laatste filmpje');
+}
+
+// Swipen: omhoog/links = volgende, omlaag/rechts = vorige
+let sx = 0, sy = 0, dx = 0, dy = 0, axis = null, swiping = false;
+viewer.addEventListener('touchstart', (e) => {
+  if (e.touches.length !== 1) return;
+  const t = e.touches[0];
+  // Onderste strook is de afspeelbalk: daar niet swipen
+  if (t.clientY > window.innerHeight - 90) return;
+  swiping = true; axis = null; sx = t.clientX; sy = t.clientY; dx = dy = 0;
+  player.classList.remove('anim');
+}, { passive: true });
+viewer.addEventListener('touchmove', (e) => {
+  if (!swiping) return;
+  const t = e.touches[0]; dx = t.clientX - sx; dy = t.clientY - sy;
+  if (!axis && Math.hypot(dx, dy) > 12) axis = Math.abs(dy) > Math.abs(dx) ? 'y' : 'x';
+  if (axis) player.style.transform = axis === 'y' ? `translateY(${dy}px)` : `translateX(${dx}px)`;
+}, { passive: true });
+viewer.addEventListener('touchend', () => {
+  if (!swiping) return; swiping = false;
+  const d = axis === 'y' ? dy : axis === 'x' ? dx : 0;
+  const size = axis === 'y' ? window.innerHeight : window.innerWidth;
+  player.classList.add('anim');
+  if (Math.abs(d) > Math.min(90, size * 0.18)) {
+    const dir = d < 0 ? 1 : -1, n = viewIdx + dir;
+    if (n < 0 || n >= viewList.length) { bounce(); return; }
+    const out = d < 0 ? -size : size;
+    player.style.transform = axis === 'y' ? `translateY(${out}px)` : `translateX(${out}px)`;
+    player.style.opacity = '0';
+    setTimeout(() => {
+      player.classList.remove('anim');
+      player.style.transform = axis === 'y' ? `translateY(${-out}px)` : `translateX(${-out}px)`;
+      step(dir);
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        player.classList.add('anim'); player.style.transform = ''; player.style.opacity = '';
+      }));
+    }, 200);
+  } else {
+    player.style.transform = '';
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (viewer.classList.contains('hidden')) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); step(1); }
+  if (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); step(-1); }
+});
+
 function closePlayer() {
   if (viewer.classList.contains('hidden')) return;
   viewer.classList.add('hidden');
+  player.classList.remove('anim'); player.style.transform = ''; player.style.opacity = '';
   player.pause(); player.removeAttribute('src'); player.load();
   if (playURL) { URL.revokeObjectURL(playURL); playURL = null; }
   if (fsEl()) {
@@ -252,7 +316,6 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePlaye
 const onFs = () => { if (!fsEl()) closePlayer(); };
 document.addEventListener('fullscreenchange', onFs);
 document.addEventListener('webkitfullscreenchange', onFs);
-player.addEventListener('webkitendfullscreen', closePlayer); // iPhone
 
 // ---------- Opties per filmpje ----------
 let optItem = null;
