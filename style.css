@@ -145,8 +145,6 @@ body.viewing { overflow: hidden; }
 .vbar span { color: #fff; font-size: .8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #vSeek { flex: 1; accent-color: var(--accent); height: 28px; }
 
-/* Rollen: de viewer ziet geen beheerknoppen */
-body.role-viewer .owner-only { display: none !important; }
 .field .sub { margin: 4px 0 8px; }
 
 /* Laden van een filmpje */
@@ -156,8 +154,3 @@ body.role-viewer .owner-only { display: none !important; }
 .viewer.loading .vbig { display: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* Link plakken op het toegangsscherm */
-.gate-paste { margin-top: 8px; }
-.gate-paste input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #3a3546;
-  background: var(--panel); color: var(--text); font: inherit; font-size: .9rem; }
-.gate-paste .err { color: #ff7b7f; min-height: 1.2em; margin: 6px 0 10px; }

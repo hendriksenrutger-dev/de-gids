@@ -24,18 +24,12 @@
   <button id="coverBtn" class="btn primary">Openen</button>
 </div>
 
-<!-- Geen toegang / geen verbinding -->
+<!-- Geen verbinding -->
 <div id="gate" class="lock hidden">
   <div class="lock-box">
-    <div class="lock-icon">🔒</div>
-    <p id="gateMsg">Geen toegang. Open De gids via je persoonlijke link.</p>
-    <button id="gateRetry" class="btn primary hidden">Opnieuw proberen</button>
-    <div id="gatePaste" class="gate-paste hidden">
-      <p class="sub">Of plak hier je persoonlijke link:</p>
-      <input id="gateLink" type="url" inputmode="url" placeholder="https://…/de-gids/#k=…" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <p id="gateLinkErr" class="sub err"></p>
-      <button id="gateLinkBtn" class="btn primary">Openen</button>
-    </div>
+    <div class="lock-icon">📡</div>
+    <p id="gateMsg">Kan geen verbinding maken.</p>
+    <button id="gateRetry" class="btn primary">Opnieuw proberen</button>
   </div>
 </div>
 
@@ -57,11 +51,11 @@
   <div id="grid" class="grid"></div>
   <div id="empty" class="empty hidden">
     <p>Nog niets in deze categorie.</p>
-    <p class="sub owner-only">Tik op <b>+</b> om een filmpje toe te voegen.</p>
+    <p class="sub">Tik op <b>+</b> om een filmpje toe te voegen.</p>
   </div>
 </main>
 
-<button id="addBtn" class="fab owner-only" title="Filmpje toevoegen">+</button>
+<button id="addBtn" class="fab" title="Filmpje toevoegen">+</button>
 
 <!-- Toevoegen / bewerken -->
 <dialog id="editDlg">
@@ -130,8 +124,8 @@
   </div>
   <div class="dlg-actions">
     <button id="optPlay" class="btn">▶ Afspelen</button>
-    <button id="optEdit" class="btn owner-only">Bewerken</button>
-    <button id="optDelete" class="btn danger owner-only">Verwijderen</button>
+    <button id="optEdit" class="btn">Bewerken</button>
+    <button id="optDelete" class="btn danger">Verwijderen</button>
   </div>
 </dialog>
 
@@ -139,8 +133,8 @@
 <dialog id="setDlg">
   <h2>Instellingen</h2>
   <label class="check"><input type="checkbox" id="blurDefault"> Miniaturen standaard vervagen</label>
-  <p class="sub" id="roleInfo"></p>
-  <div class="owner-only">
+  <p class="sub">Iedereen die De gids opent, kan alles zien en aanpassen.</p>
+  <div>
     <div class="field">Importeren / overzetten
       <p class="sub">Zet een export uit de oude versie van de app over naar de gedeelde lijst. Nog een keer importeren geeft geen dubbele filmpjes.</p>
       <button id="importBtn" class="btn">Importeren / overzetten</button>
