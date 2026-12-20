@@ -101,7 +101,8 @@ async function downloadFile(path) {
 
 // ---------- Render ----------
 function render() {
-  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.cat === current));
+  $('#catTitle').textContent = CATS[current].replace('Mag ', '').replace(/^./, (c) => c.toUpperCase());
+  $('#catTitle').dataset.cat = current;
   for (const c of Object.keys(CATS)) $('#cnt-' + c).textContent = items.filter((i) => i.cat === c).length;
   $('#blurBtn').classList.toggle('on', blurOn);
   const grid = $('#grid');
@@ -144,9 +145,18 @@ async function move(it, cat) {
 }
 
 // ---------- Tabs ----------
-document.querySelectorAll('.tab').forEach((t) => t.onclick = () => {
-  current = t.dataset.cat; localStorage.setItem('gids-cat', current); render();
-});
+// ---------- Schermen: keuzescherm (3 knoppen) en categoriescherm ----------
+function showMenu() {
+  $('#list').classList.add('hidden'); $('#menu').classList.remove('hidden'); window.scrollTo(0, 0);
+}
+function openCat(cat) {
+  current = cat; localStorage.setItem('gids-cat', cat);
+  $('#menu').classList.add('hidden'); $('#list').classList.remove('hidden'); window.scrollTo(0, 0);
+  render();
+  history.pushState({ cat }, '');
+}
+document.querySelectorAll('.menu-btns .tab').forEach((t) => t.onclick = () => openCat(t.dataset.cat));
+$('#backBtn').onclick = () => (history.state?.cat ? history.back() : showMenu());
 $('#blurBtn').onclick = () => { blurOn = !blurOn; render(); };
 
 // ---------- Toevoegen / bewerken (alleen owner) ----------
@@ -386,6 +396,8 @@ function closePlayer(fromHistory = false) {
   if (!fromHistory && history.state?.viewer) history.back();
 }
 window.addEventListener('popstate', () => closePlayer(true));
+// Terug vanaf het categoriescherm (terugknop of terugveeg van Android) = keuzescherm
+window.addEventListener('popstate', () => { if (!isOpen() && !history.state?.cat) showMenu(); });
 function poke() {
   viewer.classList.remove('idle'); clearTimeout(idleT);
   idleT = setTimeout(() => { if (!player.paused && !seeking) viewer.classList.add('idle'); }, 2500);
@@ -423,6 +435,7 @@ $('#settingsBtn').onclick = () => {
   $('#blurDefault').checked = localStorage.getItem('gids-blur') === '1';
   $('#setDlg').showModal();
 };
+$('#menuSettingsBtn').onclick = () => $('#settingsBtn').onclick();
 $('#setClose').onclick = () => $('#setDlg').close();
 $('#blurDefault').onchange = (e) => { localStorage.setItem('gids-blur', e.target.checked ? '1' : '0'); blurOn = e.target.checked; render(); };
 
@@ -541,7 +554,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 async function enter() {
   $('#gate').classList.add('hidden');
-  if (sb && await load()) { started = true; return; }
+  if (sb && await load()) { started = true; showMenu(); return; }
   $('#gateMsg').textContent = sb
     ? 'Kan geen verbinding maken. Controleer je internet en probeer opnieuw.'
     : 'Kan de verbinding niet opzetten. Controleer je internet en probeer opnieuw.';

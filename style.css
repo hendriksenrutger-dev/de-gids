@@ -161,3 +161,20 @@ body.viewing { overflow: hidden; }
 .viewer.loading .vbig { display: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+
+/* Keuzescherm met drie grote knoppen */
+.menu { min-height: 100vh; display: flex; flex-direction: column; }
+.menu-btns { flex: 1; display: grid; grid-template-rows: repeat(3, 1fr); gap: 16px;
+  padding: 12px 20px calc(24px + env(safe-area-inset-bottom)); max-height: 80vh; }
+.menu-btns .tab { min-height: 0; border-radius: 22px; background: var(--c); border-color: var(--c); color: #111;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--c) 30%, transparent); gap: 8px; }
+.menu-btns .tab-label { font-size: 2.1rem; }
+.menu-btns .tab b { font-size: .95rem; padding: 2px 12px; background: #0002; }
+
+/* Categoriescherm: titel met terugknop */
+.top-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+#backBtn { font-size: 1.6rem; line-height: 1; padding-bottom: 3px; }
+#catTitle { font-size: 1.35rem; }
+#catTitle[data-cat=wel] { color: var(--wel); }
+#catTitle[data-cat=misschien] { color: var(--misschien); }
+#catTitle[data-cat=niet] { color: var(--niet); }
