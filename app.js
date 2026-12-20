@@ -1,47 +1,28 @@
 'use strict';
-/* De gids — gedeelde lijst in Supabase. Toegang via een persoonlijke link (#k=<sleutel>). */
+/* De gids — gedeelde lijst in Supabase. Open: iedereen met het adres mag alles. */
 
 // ---------- Supabase ----------
-// De anon key is openbaar (net als in FitnessApp). Wie wat mag, regelt de database
-// met de persoonlijke sleutel uit je link; die sleutel staat NIET in deze code.
+// De anon key is openbaar (net als in FitnessApp). Er is geen sleutel of code:
+// iedereen die de app opent, mag alles (zo ingesteld in supabase/gids-opzetten.sql).
 const SUPABASE_URL = 'https://kegpsbtlfnqxrwiaeovc.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtlZ3BzYnRsZm5xeHJ3aWFlb3ZjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY1MjY0MzEsImV4cCI6MjA5MjEwMjQzMX0.fIPhKYNaA8B1if5l3iPE7eXzSyR5gdO9c8GHtNOA6co';
 const TABLE = 'gids_items', BUCKET = 'gids';
 const MAX_BYTES = 50 * 1024 * 1024; // limiet gratis abonnement
 const MB = (n) => (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
-const NO_ACCESS = 'Geen toegang. Open De gids via je persoonlijke link.';
-const BAD_KEY = 'Geen toegang. Je opgeslagen link wordt niet herkend. Open De gids via je persoonlijke link.';
-const KEY_RE = /(?:^|[#&?\s])k=([0-9a-fA-F]{64})(?![0-9a-fA-F])/;
-
 const CATS = { wel: 'Mag wel', misschien: 'Misschien', niet: 'Mag niet' };
 const $ = (s) => document.querySelector(s);
 
-// Sleutel uit de link halen, bewaren en uit de adresbalk weghalen
-function readKey() {
-  const m = location.hash.match(KEY_RE);
-  if (m) localStorage.setItem('gids-key', m[1].toLowerCase());
-  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
-  // Sleutel uit de eerdere versie (PR #1) overnemen: die bewaarde hem als 'gidsKey'
-  const legacy = localStorage.getItem('gidsKey') || '';
-  if (!localStorage.getItem('gids-key') && /^[0-9a-fA-F]{64}$/.test(legacy)) {
-    localStorage.setItem('gids-key', legacy.toLowerCase());
-  }
-  return localStorage.getItem('gids-key');
-}
-const KEY = readKey();
+// Oude sleutels uit de versie met persoonlijke links opruimen
+localStorage.removeItem('gids-key'); localStorage.removeItem('gidsKey');
+if (/(?:^#|&)k=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
 
-let sb = null;
-if (KEY && window.supabase) {
-  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    global: { headers: { 'x-gids-key': KEY } },
-  });
-}
+const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+}) : null;
 
 // ---------- State ----------
 let items = [];
-let role = null; // 'owner' | 'viewer'
-const isOwner = () => role === 'owner';
+let started = false;
 let current = localStorage.getItem('gids-cat') || 'wel';
 let blurOn = localStorage.getItem('gids-blur') === '1';
 let editing = null; // item being edited, or null for new
@@ -96,16 +77,12 @@ function resizeThumb(dataURL) {
 }
 
 // ---------- Database ----------
-async function fetchRole() {
-  const { data, error } = await sb.rpc('gids_role');
-  if (error) throw error;
-  return data === 'owner' || data === 'viewer' ? data : null;
-}
 async function load() {
   const { data, error } = await sb.from(TABLE).select('*').order('updated', { ascending: false });
-  if (error) return fail('Laden mislukt', error);
+  if (error) { fail('Laden mislukt', error); return false; }
   items = data || [];
   render();
+  return true;
 }
 async function upsertRow(row) {
   const { error } = await sb.from(TABLE).upsert(row, { onConflict: 'id' });
@@ -181,7 +158,6 @@ function setSource(src) {
 document.querySelectorAll('input[name=src]').forEach((r) => r.onchange = () => setSource(r.value));
 
 function openEdit(it = null) {
-  if (!isOwner()) return;
   editing = it;
   $('#editForm').reset();
   $('#editTitle').textContent = it ? 'Bewerken' : 'Filmpje toevoegen';
@@ -213,7 +189,6 @@ $('#fileInput').onchange = () => {
 
 $('#editForm').onsubmit = async (e) => {
   e.preventDefault();
-  if (!isOwner()) return;
   const cat = document.querySelector('input[name=cat]:checked').value;
   const title = $('#titleInput').value.trim(), note = $('#noteInput').value.trim();
   const btn = $('#editSave'); btn.disabled = true;
@@ -434,7 +409,7 @@ document.querySelectorAll('[data-move]').forEach((b) => b.onclick = async () => 
 $('#optPlay').onclick = () => { $('#optDlg').close(); openPlayer(optItem); };
 $('#optEdit').onclick = () => { $('#optDlg').close(); openEdit(optItem); };
 $('#optDelete').onclick = async () => {
-  if (!isOwner() || !confirm('Dit filmpje verwijderen? Ook voor de ander.')) return;
+  if (!confirm('Dit filmpje verwijderen? Ook voor de anderen.')) return;
   const it = optItem; $('#optDlg').close();
   const { error } = await sb.from(TABLE).delete().eq('id', it.id);
   if (error) return fail('Verwijderen mislukt', error);
@@ -446,9 +421,6 @@ $('#optDelete').onclick = async () => {
 // ---------- Instellingen ----------
 $('#settingsBtn').onclick = () => {
   $('#blurDefault').checked = localStorage.getItem('gids-blur') === '1';
-  $('#roleInfo').textContent = isOwner()
-    ? 'Je bent de eigenaar. Wat je verandert, ziet de ander ook.'
-    : 'Je kunt kijken en filmpjes naar een andere categorie verplaatsen.';
   $('#setDlg').showModal();
 };
 $('#setClose').onclick = () => $('#setDlg').close();
@@ -465,8 +437,7 @@ async function listAllFiles() {
   }
 }
 $('#wipeAll').onclick = async () => {
-  if (!isOwner()) return;
-  if (!confirm('Echt ALLE filmpjes wissen, voor jou én de ander? Dit kan niet ongedaan worden.')) return;
+  if (!confirm('Echt ALLE filmpjes wissen, voor iedereen? Dit kan niet ongedaan worden.')) return;
   const btn = $('#wipeAll'); btn.disabled = true;
   try {
     const paths = [...new Set([...items.filter((i) => i.path).map((i) => i.path), ...await listAllFiles()])];
@@ -485,7 +456,6 @@ $('#wipeAll').onclick = async () => {
 
 // Back-up maken: zelfde JSON-formaat als de oude export
 $('#backupBtn').onclick = async () => {
-  if (!isOwner()) return;
   const withFiles = $('#backupFiles').checked;
   const btn = $('#backupBtn'); btn.disabled = true;
   try {
@@ -518,7 +488,7 @@ $('#backupBtn').onclick = async () => {
 $('#importBtn').onclick = () => $('#importInput').click();
 $('#importInput').onchange = async () => {
   const f = $('#importInput').files[0]; $('#importInput').value = '';
-  if (!f || !isOwner()) return;
+  if (!f) return;
   const btn = $('#importBtn'); btn.disabled = true;
   let ok = 0;
   const skipped = [];
@@ -561,56 +531,21 @@ $('#importInput').onchange = async () => {
   finally { btn.disabled = false; btn.textContent = 'Importeren / overzetten'; await load(); }
 };
 
-// Lijst verversen als de app weer zichtbaar wordt (wat heeft de ander verplaatst?)
+// Lijst verversen als de app weer zichtbaar wordt (wat hebben anderen veranderd?)
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && role) load();
+  if (!document.hidden && started) load();
 });
 
 // ---------- Start ----------
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
-async function checkAccess() {
-  if (!KEY) return { gate: NO_ACCESS, paste: true };
-  if (!sb) return { gate: 'Kan de verbinding niet opzetten. Controleer je internet en probeer opnieuw.', retry: true };
-  try {
-    const r = await fetchRole();
-    return r ? { role: r } : { gate: BAD_KEY, paste: true };
-  } catch (err) {
-    console.error(err);
-    return { gate: 'Kan geen verbinding maken. Controleer je internet en probeer opnieuw.', retry: true };
-  }
-}
-async function enter(res) {
-  if (res.gate) {
-    $('#gateMsg').textContent = res.gate;
-    $('#gateRetry').classList.toggle('hidden', !res.retry);
-    $('#gatePaste').classList.toggle('hidden', !res.paste);
-    $('#gate').classList.remove('hidden');
-    return;
-  }
+async function enter() {
   $('#gate').classList.add('hidden');
-  role = res.role;
-  document.body.classList.toggle('role-viewer', role !== 'owner');
-  document.body.classList.toggle('role-owner', role === 'owner');
-  await load();
+  if (sb && await load()) { started = true; return; }
+  $('#gateMsg').textContent = sb
+    ? 'Kan geen verbinding maken. Controleer je internet en probeer opnieuw.'
+    : 'Kan de verbinding niet opzetten. Controleer je internet en probeer opnieuw.';
+  $('#gate').classList.remove('hidden');
 }
-// Link plakken op het toegangsscherm (handig vanaf het icoon op het beginscherm)
-function useLink() {
-  const m = ($('#gateLink').value || '').trim().match(KEY_RE);
-  if (!m) { $('#gateLinkErr').textContent = 'Dit is geen geldige link. Hij eindigt op #k= gevolgd door 64 tekens.'; return; }
-  localStorage.setItem('gids-key', m[1].toLowerCase());
-  location.replace(location.pathname + location.search);
-}
-$('#gateLinkBtn').onclick = useLink;
-$('#gateLink').addEventListener('keydown', (e) => { if (e.key === 'Enter') useLink(); });
-
-$('#gateRetry').onclick = async () => {
-  if (!window.supabase) return location.reload();
-  enter(await checkAccess());
-};
-
-const access = checkAccess(); // alvast controleren terwijl de voorpagina staat
-$('#cover').onclick = async () => {
-  $('#cover').classList.add('hidden');
-  enter(await access);
-};
+$('#gateRetry').onclick = () => (window.supabase ? enter() : location.reload());
+$('#cover').onclick = () => { $('#cover').classList.add('hidden'); enter(); };

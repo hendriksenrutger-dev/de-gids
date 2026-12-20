@@ -8,22 +8,23 @@
 --
 --  DAARNA: plak dit bestand in de SQL Editor en klik op Run.
 --  Je andere apps (zoals FitnessApp) worden niet aangeraakt.
---  Let op: de filmpjes en je links zijn daarna voorgoed weg.
+--  Let op: de filmpjes zijn daarna voorgoed weg.
 -- =====================================================================
 
+-- Open versie
+drop policy if exists gids_storage_iedereen on storage.objects;
+
+-- Namen uit eerdere versies, voor het geval die nog bestaan
 drop policy if exists gids_storage_select on storage.objects;
 drop policy if exists gids_storage_insert on storage.objects;
 drop policy if exists gids_storage_update on storage.objects;
 drop policy if exists gids_storage_delete on storage.objects;
-
--- Namen uit de eerdere versie (PR #1), voor het geval die nog bestaan
 drop policy if exists gids_files_select on storage.objects;
 drop policy if exists gids_files_insert on storage.objects;
 drop policy if exists gids_files_update on storage.objects;
 drop policy if exists gids_files_delete on storage.objects;
-drop trigger if exists gids_viewer_guard on public.gids_items;
-
 drop trigger if exists gids_items_guard on public.gids_items;
+drop trigger if exists gids_viewer_guard on public.gids_items;
 
 -- Policies op gids_items verdwijnen samen met de tabel.
 drop table if exists public.gids_items;
