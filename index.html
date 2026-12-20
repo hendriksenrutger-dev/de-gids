@@ -24,12 +24,12 @@
   <button id="coverBtn" class="btn primary">Openen</button>
 </div>
 
-<!-- Geen toegang -->
-<div id="nokey" class="lock hidden">
+<!-- Geen toegang / geen verbinding -->
+<div id="gate" class="lock hidden">
   <div class="lock-box">
-    <div class="lock-icon">🔗</div>
-    <p>Geen toegang.</p>
-    <p class="sub">Open De gids via je persoonlijke link.</p>
+    <div class="lock-icon">🔒</div>
+    <p id="gateMsg">Geen toegang. Open De gids via je persoonlijke link.</p>
+    <button id="gateRetry" class="btn primary hidden">Opnieuw proberen</button>
   </div>
 </div>
 
@@ -133,16 +133,21 @@
 <dialog id="setDlg">
   <h2>Instellingen</h2>
   <label class="check"><input type="checkbox" id="blurDefault"> Miniaturen standaard vervagen</label>
-  <div class="field owner-only">Back-up en overzetten
-    <div class="row">
-      <button id="exportBtn" class="btn">Back-up maken</button>
+  <p class="sub" id="roleInfo"></p>
+  <div class="owner-only">
+    <div class="field">Importeren / overzetten
+      <p class="sub">Zet een export uit de oude versie van de app over naar de gedeelde lijst. Nog een keer importeren geeft geen dubbele filmpjes.</p>
       <button id="importBtn" class="btn">Importeren / overzetten</button>
       <input type="file" id="importInput" accept=".json,application/json" class="hidden">
     </div>
-    <label class="check"><input type="checkbox" id="exportFiles" checked> Videobestanden meesturen (groot bestand)</label>
+    <div class="field">Back-up
+      <div class="row">
+        <button id="backupBtn" class="btn">Back-up maken</button>
+      </div>
+      <label class="check"><input type="checkbox" id="backupFiles" checked> Met videobestanden (groot bestand)</label>
+    </div>
+    <button id="wipeAll" class="btn danger small">Alles wissen</button>
   </div>
-  <p class="sub">De lijst staat online en is gedeeld: wat de ander verplaatst, zie jij ook.</p>
-  <button id="wipeAll" class="btn danger small owner-only">Alles wissen</button>
   <div class="dlg-actions">
     <button id="setClose" class="btn primary">Klaar</button>
   </div>
@@ -150,7 +155,9 @@
 
 <div id="toast" class="toast"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"
+        integrity="sha384-TcHRA3zBbn+Lexh5n+Oil4guNPOS3rjNDpGRAN46u/s/mB2IZ50ceC6TYDU2yvgK"
+        crossorigin="anonymous"></script>
 <script src="app.js"></script>
 </body>
 </html>

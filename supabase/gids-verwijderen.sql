@@ -1,18 +1,34 @@
--- De gids — helemaal verwijderen uit Supabase
--- STAP 1 (eerst!): ga in Supabase naar Storage, klik bij de bucket "gids" op ⋯ en kies "Delete bucket".
---                  Dat verwijdert ook alle videobestanden. (Via SQL mag Supabase dat niet.)
--- STAP 2: plak dit script in de SQL Editor en klik op Run.
--- Cucina, FitnessApp en je andere apps blijven onaangetast: alles hieronder heet "gids".
+-- =====================================================================
+--  De gids — alles weer verwijderen uit Supabase
+--
+--  EERST: ga in het Supabase-dashboard naar Storage, open de bucket
+--  'gids', maak hem leeg en verwijder hem (Empty bucket, dan Delete
+--  bucket). Supabase blokkeert het verwijderen van opslagbestanden via
+--  SQL, dus dat kan alleen in het dashboard.
+--
+--  DAARNA: plak dit bestand in de SQL Editor en klik op Run.
+--  Je andere apps (zoals FitnessApp) worden niet aangeraakt.
+--  Let op: de filmpjes en je links zijn daarna voorgoed weg.
+-- =====================================================================
 
+drop policy if exists gids_storage_select on storage.objects;
+drop policy if exists gids_storage_insert on storage.objects;
+drop policy if exists gids_storage_update on storage.objects;
+drop policy if exists gids_storage_delete on storage.objects;
+
+-- Namen uit de eerdere versie (PR #1), voor het geval die nog bestaan
 drop policy if exists gids_files_select on storage.objects;
 drop policy if exists gids_files_insert on storage.objects;
 drop policy if exists gids_files_update on storage.objects;
 drop policy if exists gids_files_delete on storage.objects;
+drop trigger if exists gids_viewer_guard on public.gids_items;
 
-drop table if exists public.gids_items cascade;
+drop trigger if exists gids_items_guard on public.gids_items;
+
+-- Policies op gids_items verdwijnen samen met de tabel.
+drop table if exists public.gids_items;
+drop table if exists public.gids_keys;
+
+drop function if exists public.gids_items_guard();
 drop function if exists public.gids_viewer_guard();
-drop table if exists public.gids_keys cascade;
 drop function if exists public.gids_role();
-
--- Controle: dit moet niets opleveren
-select table_name from information_schema.tables where table_schema = 'public' and table_name like 'gids%';

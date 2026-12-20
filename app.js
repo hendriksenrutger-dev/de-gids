@@ -1,111 +1,118 @@
 'use strict';
-/* De gids — gedeelde lijst in Supabase. Toegang via een persoonlijke link (#k=sleutel). */
+/* De gids — gedeelde lijst in Supabase. Toegang via een persoonlijke link (#k=<sleutel>). */
+
+// ---------- Supabase ----------
+// De anon key is openbaar (net als in FitnessApp). Wie wat mag, regelt de database
+// met de persoonlijke sleutel uit je link; die sleutel staat NIET in deze code.
+const SUPABASE_URL = 'https://kegpsbtlfnqxrwiaeovc.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtlZ3BzYnRsZm5xeHJ3aWFlb3ZjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY1MjY0MzEsImV4cCI6MjA5MjEwMjQzMX0.fIPhKYNaA8B1if5l3iPE7eXzSyR5gdO9c8GHtNOA6co';
+const TABLE = 'gids_items', BUCKET = 'gids';
+const MAX_BYTES = 50 * 1024 * 1024; // limiet gratis abonnement
+const MB = (n) => (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
+const NO_ACCESS = 'Geen toegang. Open De gids via je persoonlijke link.';
 
 const CATS = { wel: 'Mag wel', misschien: 'Misschien', niet: 'Mag niet' };
 const $ = (s) => document.querySelector(s);
 
-// ---------- Supabase ----------
-const SB_URL = 'https://kegpsbtlfnqxrwiaeovc.supabase.co';
-const SB_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtlZ3BzYnRsZm5xeHJ3aWFlb3ZjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY1MjY0MzEsImV4cCI6MjA5MjEwMjQzMX0.fIPhKYNaA8B1if5l3iPE7eXzSyR5gdO9c8GHtNOA6co';
-const TABLE = 'gids_items', BUCKET = 'gids';
+// Sleutel uit de link halen, bewaren en uit de adresbalk weghalen
+function readKey() {
+  const m = location.hash.match(/(?:^#|&)k=([0-9a-fA-F]{64})(?:&|$)/);
+  if (m) localStorage.setItem('gids-key', m[1].toLowerCase());
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  return localStorage.getItem('gids-key');
+}
+const KEY = readKey();
 
-// Sleutel uit de link halen en onthouden (zodat de app ook vanaf het beginscherm werkt)
-let gidsKey = new URLSearchParams(location.hash.slice(1)).get('k');
-if (gidsKey) {
-  localStorage.setItem('gidsKey', gidsKey);
-  history.replaceState(null, '', location.pathname + location.search);
-} else gidsKey = localStorage.getItem('gidsKey');
-
-const sb = gidsKey ? supabase.createClient(SB_URL, SB_ANON, {
-  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  global: { headers: { 'x-gids-key': gidsKey } },
-}) : null;
-let role = null; // 'owner' | 'viewer' | null
-const isOwner = () => role === 'owner';
-
-async function whoami() {
-  if (!sb) return null;
-  const { data, error } = await sb.rpc('gids_role');
-  if (error) throw error;
-  return data || null;
-}
-async function getAll() {
-  const { data, error } = await sb.from(TABLE).select('*');
-  if (error) throw error;
-  return data;
-}
-async function insertItem(it, file) {
-  if (file) {
-    const path = it.id;
-    const { error: e1 } = await sb.storage.from(BUCKET).upload(path, file, { upsert: true, contentType: it.type || file.type || 'video/mp4' });
-    if (e1) throw e1;
-    it.path = path;
-  }
-  const { error } = await sb.from(TABLE).upsert(rowOf(it));
-  if (error) throw error;
-}
-async function updateItem(it) {
-  const patch = isOwner() ? rowOf(it) : { cat: it.cat, updated: it.updated };
-  const { error } = await sb.from(TABLE).update(patch).eq('id', it.id);
-  if (error) throw error;
-}
-async function deleteItem(it) {
-  if (it.path) { const { error } = await sb.storage.from(BUCKET).remove([it.path]); if (error) throw error; }
-  const { error } = await sb.from(TABLE).delete().eq('id', it.id);
-  if (error) throw error;
-}
-const rowOf = (it) => ({ id: it.id, cat: it.cat, title: it.title || '', note: it.note || '', url: it.url || null,
-  path: it.path || null, type: it.type || null, thumb: it.thumb || null, created: it.created, updated: it.updated });
-
-// Videobestanden ophalen (met sleutel) en in het geheugen bewaren
-const blobs = new Map();
-async function getBlob(it) {
-  if (!blobs.has(it.id)) {
-    const { data, error } = await sb.storage.from(BUCKET).download(it.path);
-    if (error) throw error;
-    blobs.set(it.id, data);
-  }
-  return blobs.get(it.id);
+let sb = null;
+if (KEY && window.supabase) {
+  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { headers: { 'x-gids-key': KEY } },
+  });
 }
 
 // ---------- State ----------
 let items = [];
-let current = localStorage.getItem('cat') || 'wel';
-let blurOn = localStorage.getItem('blur') === '1';
-let editing = null;   // item being edited, or null for new
-
+let role = null; // 'owner' | 'viewer'
+const isOwner = () => role === 'owner';
+let current = localStorage.getItem('gids-cat') || 'wel';
+let blurOn = localStorage.getItem('gids-blur') === '1';
+let editing = null; // item being edited, or null for new
 
 // ---------- Helpers ----------
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-function toast(msg) {
+const now = () => Date.now();
+const pathFor = (id) => 'items/' + String(id).replace(/[^A-Za-z0-9_-]/g, '_');
+function toast(msg, ms = 2200) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
-  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2200);
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), ms);
+}
+function fail(what, err) {
+  console.error(what, err);
+  toast(`${what}: ${err?.message || err || 'onbekende fout'}`, 4000);
 }
 function blobToDataURL(b) {
   return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
 }
 async function dataURLToBlob(u) { return (await fetch(u)).blob(); }
 
-// Make a thumbnail (JPEG blob) from a video source
+// Miniatuur (JPEG data-URL, 360 px breed) uit een videobron
 function makeThumb(src) {
   return new Promise((resolve) => {
     const v = document.createElement('video');
     v.muted = true; v.playsInline = true; v.preload = 'metadata'; v.crossOrigin = 'anonymous';
     let done = false;
-    const finish = (b) => { if (!done) { done = true; v.removeAttribute('src'); v.load(); resolve(b); } };
+    const finish = (d) => { if (!done) { done = true; v.removeAttribute('src'); v.load(); resolve(d); } };
     setTimeout(() => finish(null), 8000);
     v.onloadedmetadata = () => { v.currentTime = Math.min(2, (v.duration || 2) * 0.25); };
     v.onseeked = () => {
-      try {
-        const w = 360, h = Math.round(w * (v.videoHeight / v.videoWidth || 9 / 16));
-        const c = document.createElement('canvas'); c.width = w; c.height = h;
-        c.getContext('2d').drawImage(v, 0, 0, w, h);
-        finish(c.toDataURL('image/jpeg', 0.7));
-      } catch { finish(null); }
+      try { finish(drawThumb(v, v.videoWidth, v.videoHeight)); } catch { finish(null); }
     };
     v.onerror = () => finish(null);
     v.src = src;
   });
+}
+function drawThumb(source, sw, sh) {
+  const w = 360, h = Math.round(w * (sh / sw || 9 / 16));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  c.getContext('2d').drawImage(source, 0, 0, w, h);
+  return c.toDataURL('image/jpeg', 0.72);
+}
+// Bestaande miniatuur (bijv. 480 px uit een oude export) verkleinen naar 360 px
+function resizeThumb(dataURL) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => { try { resolve(drawThumb(img, img.naturalWidth, img.naturalHeight)); } catch { resolve(dataURL); } };
+    img.onerror = () => resolve(null);
+    img.src = dataURL;
+  });
+}
+
+// ---------- Database ----------
+async function fetchRole() {
+  const { data, error } = await sb.rpc('gids_role');
+  if (error) throw error;
+  return data === 'owner' || data === 'viewer' ? data : null;
+}
+async function load() {
+  const { data, error } = await sb.from(TABLE).select('*').order('updated', { ascending: false });
+  if (error) return fail('Laden mislukt', error);
+  items = data || [];
+  render();
+}
+async function upsertRow(row) {
+  const { error } = await sb.from(TABLE).upsert(row, { onConflict: 'id' });
+  if (error) throw error;
+}
+async function uploadFile(path, blob, type) {
+  if (blob.size > MAX_BYTES) throw new Error(`bestand is ${MB(blob.size)}, maximaal 50 MB`);
+  const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: type || blob.type || 'video/mp4', upsert: true });
+  if (error) throw error;
+}
+async function downloadFile(path) {
+  const { data, error } = await sb.storage.from(BUCKET).download(path);
+  if (error) throw error;
+  return data;
 }
 
 // ---------- Render ----------
@@ -122,7 +129,7 @@ function render() {
     const card = document.createElement('div');
     card.className = 'card';
     const thumb = document.createElement('div'); thumb.className = 'thumb';
-    if (it.thumb) {
+    if (typeof it.thumb === 'string' && it.thumb.startsWith('data:image/')) {
       const img = document.createElement('img'); img.src = it.thumb; img.alt = ''; thumb.append(img);
     } else {
       const ph = document.createElement('span'); ph.className = 'ph'; ph.textContent = it.url ? '🔗' : '🎬'; thumb.append(ph);
@@ -143,26 +150,22 @@ function render() {
 
 function catList(cat) { return items.filter((i) => i.cat === cat).sort((a, b) => b.updated - a.updated); }
 
-async function load() {
-  try { items = await getAll(); render(); }
-  catch (err) { console.error(err); toast('Laden mislukt: ' + err.message); }
-}
-
 async function move(it, cat) {
   if (it.cat === cat) return;
-  const prev = it.cat;
-  it.cat = cat; it.updated = Date.now(); render();
-  try { await updateItem(it); toast('Verplaatst naar ' + CATS[cat]); }
-  catch (err) { console.error(err); it.cat = prev; render(); toast('Verplaatsen mislukt: ' + err.message); }
+  const old = { cat: it.cat, updated: it.updated };
+  it.cat = cat; it.updated = now(); render();
+  const { error } = await sb.from(TABLE).update({ cat: it.cat, updated: it.updated }).eq('id', it.id);
+  if (error) { Object.assign(it, old); render(); return fail('Verplaatsen mislukt', error); }
+  toast('Verplaatst naar ' + CATS[cat]);
 }
 
 // ---------- Tabs ----------
 document.querySelectorAll('.tab').forEach((t) => t.onclick = () => {
-  current = t.dataset.cat; localStorage.setItem('cat', current); render();
+  current = t.dataset.cat; localStorage.setItem('gids-cat', current); render();
 });
 $('#blurBtn').onclick = () => { blurOn = !blurOn; render(); };
 
-// ---------- Add / edit ----------
+// ---------- Toevoegen / bewerken (alleen owner) ----------
 function setSource(src) {
   document.querySelector(`input[name=src][value=${src}]`).checked = true;
   $('#fileField').classList.toggle('hidden', src !== 'file');
@@ -171,6 +174,7 @@ function setSource(src) {
 document.querySelectorAll('input[name=src]').forEach((r) => r.onchange = () => setSource(r.value));
 
 function openEdit(it = null) {
+  if (!isOwner()) return;
   editing = it;
   $('#editForm').reset();
   $('#editTitle').textContent = it ? 'Bewerken' : 'Filmpje toevoegen';
@@ -191,60 +195,91 @@ $('#addBtn').onclick = () => openEdit();
 $('#editCancel').onclick = () => $('#editDlg').close();
 const baseName = (n) => n.replace(/\.[^.]+$/, '');
 $('#fileInput').onchange = () => {
-  const fs = $('#fileInput').files;
+  const fs = [...$('#fileInput').files];
   const multi = fs.length > 1;
+  const big = fs.filter((f) => f.size > MAX_BYTES).length;
   $('#titleField').classList.toggle('hidden', multi);
-  $('#fileCount').textContent = multi ? `${fs.length} filmpjes gekozen — de bestandsnamen worden de titels` : '';
+  $('#fileCount').textContent = (multi ? `${fs.length} filmpjes gekozen — de bestandsnamen worden de titels. ` : '')
+    + (big ? `${big} bestand(en) groter dan 50 MB worden overgeslagen.` : '');
   if (fs.length === 1 && !$('#titleInput').value) $('#titleInput').value = baseName(fs[0].name);
 };
 
 $('#editForm').onsubmit = async (e) => {
   e.preventDefault();
+  if (!isOwner()) return;
   const cat = document.querySelector('input[name=cat]:checked').value;
   const title = $('#titleInput').value.trim(), note = $('#noteInput').value.trim();
   const btn = $('#editSave'); btn.disabled = true;
   try {
     if (editing) {
-      Object.assign(editing, { cat, title, note, updated: Date.now() });
-      if (editing.url) editing.url = $('#urlInput').value.trim() || editing.url;
-      await updateItem(editing);
+      const patch = { cat, title, note, updated: now() };
+      if (editing.url) patch.url = $('#urlInput').value.trim() || editing.url;
+      const { error } = await sb.from(TABLE).update(patch).eq('id', editing.id);
+      if (error) throw error;
+      toast('Opgeslagen');
     } else {
       const src = document.querySelector('input[name=src]:checked').value;
       if (src === 'file') {
         const fs = [...$('#fileInput').files];
         if (!fs.length) { toast('Kies eerst een videobestand'); return; }
-        let i = 0;
+        let i = 0, ok = 0;
+        const skipped = [];
         for (const f of fs) {
-          i++; btn.textContent = fs.length > 1 ? `Opslaan ${i}/${fs.length}…` : 'Opslaan…';
-          const now = Date.now();
-          if (f.size > 50 * 1048576) { toast(`${f.name} is groter dan 50 MB en is overgeslagen`); continue; }
-          const it = { id: uid(), cat, note, created: now, updated: now + i,
-            title: fs.length > 1 ? baseName(f.name) : (title || baseName(f.name)), type: f.type };
+          i++;
+          if (f.size > MAX_BYTES) { skipped.push(`${f.name} (${MB(f.size)})`); continue; }
+          btn.textContent = fs.length > 1 ? `Uploaden ${i}/${fs.length}…` : 'Uploaden…';
+          const id = uid(), path = pathFor(id), t = now();
           const u = URL.createObjectURL(f);
-          it.thumb = await makeThumb(u); URL.revokeObjectURL(u);
-          await insertItem(it, f);
-          blobs.set(it.id, f);
+          const thumb = await makeThumb(u); URL.revokeObjectURL(u);
+          await uploadFile(path, f, f.type);
+          try {
+            await upsertRow({ id, cat, note, path, type: f.type || null, thumb, created: t, updated: t + i,
+              title: fs.length > 1 ? baseName(f.name) : (title || baseName(f.name)) });
+          } catch (err) {
+            await sb.storage.from(BUCKET).remove([path]); throw err;
+          }
+          ok++;
         }
-        if (fs.length > 1) toast(`${fs.length} filmpjes opgeslagen in ${CATS[cat]}`);
+        if (skipped.length) toast(`${ok} opgeslagen. Overgeslagen (groter dan 50 MB): ${skipped.join(', ')}`, 6000);
+        else if (ok > 1) toast(`${ok} filmpjes opgeslagen in ${CATS[cat]}`);
+        else toast('Opgeslagen');
       } else {
         const url = $('#urlInput').value.trim();
         if (!/^https?:\/\//i.test(url)) { toast('Vul een geldige link in'); return; }
-        const it = { id: uid(), cat, title, note, created: Date.now(), updated: Date.now(), url };
-        it.thumb = await makeThumb(url);
-        await insertItem(it);
+        const t = now();
+        await upsertRow({ id: uid(), cat, title, note, url, thumb: await makeThumb(url), created: t, updated: t });
+        toast('Opgeslagen');
       }
-      current = cat; localStorage.setItem('cat', cat);
+      current = cat; localStorage.setItem('gids-cat', cat);
     }
     $('#editDlg').close();
     await load();
-    if (!document.querySelector('#toast.show')) toast('Opgeslagen');
   } catch (err) {
-    console.error(err); toast('Opslaan mislukt: ' + err.message);
+    fail('Opslaan mislukt', err);
+    await load();
   } finally { btn.disabled = false; btn.textContent = 'Opslaan'; }
 };
 
+// ---------- Video's ophalen (met kleine cache voor vlot swipen) ----------
+const videoCache = new Map(); // id -> object-URL (maximaal 3)
+async function videoURL(it) {
+  if (!it.path) return it.url;
+  if (videoCache.has(it.id)) {
+    const u = videoCache.get(it.id); videoCache.delete(it.id); videoCache.set(it.id, u); return u;
+  }
+  const u = URL.createObjectURL(await downloadFile(it.path));
+  videoCache.set(it.id, u);
+  while (videoCache.size > 3) {
+    const [oldId, oldU] = videoCache.entries().next().value;
+    if (player.src === oldU) break;
+    URL.revokeObjectURL(oldU); videoCache.delete(oldId);
+  }
+  return u;
+}
+function clearVideoCache() { videoCache.forEach((u) => URL.revokeObjectURL(u)); videoCache.clear(); }
+
 // ---------- Player (schermvullend, eigen bediening) ----------
-let playURL = null, idleT = null;
+let idleT = null, loadToken = 0;
 const viewer = $('#viewer'), player = $('#player'), seek = $('#vSeek');
 let viewList = [], viewIdx = 0;
 const isOpen = () => !viewer.classList.contains('hidden');
@@ -261,20 +296,26 @@ function openPlayer(it) {
 }
 async function showVideo() {
   const it = viewList[viewIdx];
-  if (playURL) { URL.revokeObjectURL(playURL); playURL = null; }
+  const token = ++loadToken;
+  player.pause(); player.removeAttribute('src');
   seek.value = 0; $('#vTime').textContent = '0:00';
-  player.removeAttribute('src');
-  if (it.path) {
-    $('#vTime').textContent = 'Laden…';
-    try {
-      const b = await getBlob(it);
-      if (viewList[viewIdx] !== it || !isOpen()) return; // intussen weggeveegd of gesloten
-      playURL = URL.createObjectURL(b); player.src = playURL;
-    } catch (err) { console.error(err); toast('Filmpje laden mislukt'); return; }
-  } else player.src = it.url;
-  player.play().catch(() => {});
   $('#viewerPos').textContent = viewList.length > 1 ? `${viewIdx + 1} / ${viewList.length}` : '';
   poke();
+  const slow = setTimeout(() => { if (token === loadToken) viewer.classList.add('loading'); }, 150);
+  try {
+    const src = await videoURL(it);
+    if (token !== loadToken || !isOpen()) return;
+    player.src = src;
+    player.play().catch(() => {});
+    // Volgende alvast ophalen
+    const next = viewList[viewIdx + 1];
+    if (next?.path) videoURL(next).catch(() => {});
+  } catch (err) {
+    if (token === loadToken) fail('Filmpje laden mislukt', err);
+  } finally {
+    clearTimeout(slow);
+    if (token === loadToken) viewer.classList.remove('loading');
+  }
 }
 function step(dir) {
   const n = viewIdx + dir;
@@ -355,11 +396,11 @@ document.addEventListener('keydown', (e) => {
 
 function closePlayer(fromHistory = false) {
   if (!isOpen()) return;
-  viewer.classList.add('hidden'); viewer.classList.remove('paused');
+  loadToken++;
+  viewer.classList.add('hidden'); viewer.classList.remove('paused', 'loading');
   document.body.classList.remove('viewing');
   player.classList.remove('anim'); player.style.transform = ''; player.style.opacity = '';
   player.pause(); player.removeAttribute('src'); player.load();
-  if (playURL) { URL.revokeObjectURL(playURL); playURL = null; }
   if (!fromHistory && history.state?.viewer) history.back();
 }
 window.addEventListener('popstate', () => closePlayer(true));
@@ -386,102 +427,172 @@ document.querySelectorAll('[data-move]').forEach((b) => b.onclick = async () => 
 $('#optPlay').onclick = () => { $('#optDlg').close(); openPlayer(optItem); };
 $('#optEdit').onclick = () => { $('#optDlg').close(); openEdit(optItem); };
 $('#optDelete').onclick = async () => {
-  if (!confirm('Dit filmpje verwijderen?')) return;
+  if (!isOwner() || !confirm('Dit filmpje verwijderen? Ook voor de ander.')) return;
   const it = optItem; $('#optDlg').close();
-  try { await deleteItem(it); blobs.delete(it.id); await load(); toast('Verwijderd'); }
-  catch (err) { console.error(err); toast('Verwijderen mislukt: ' + err.message); }
+  const { error } = await sb.from(TABLE).delete().eq('id', it.id);
+  if (error) return fail('Verwijderen mislukt', error);
+  if (it.path) await sb.storage.from(BUCKET).remove([it.path]); // bijbehorend bestand opruimen
+  if (videoCache.has(it.id)) { URL.revokeObjectURL(videoCache.get(it.id)); videoCache.delete(it.id); }
+  await load(); toast('Verwijderd');
 };
 
-// ---------- Settings ----------
+// ---------- Instellingen ----------
 $('#settingsBtn').onclick = () => {
-  $('#blurDefault').checked = localStorage.getItem('blur') === '1';
+  $('#blurDefault').checked = localStorage.getItem('gids-blur') === '1';
+  $('#roleInfo').textContent = isOwner()
+    ? 'Je bent de eigenaar. Wat je verandert, ziet de ander ook.'
+    : 'Je kunt kijken en filmpjes naar een andere categorie verplaatsen.';
   $('#setDlg').showModal();
 };
 $('#setClose').onclick = () => $('#setDlg').close();
-$('#blurDefault').onchange = (e) => { localStorage.setItem('blur', e.target.checked ? '1' : '0'); blurOn = e.target.checked; render(); };
+$('#blurDefault').onchange = (e) => { localStorage.setItem('gids-blur', e.target.checked ? '1' : '0'); blurOn = e.target.checked; render(); };
+
+// Alles wissen: alle bestanden in de bucket en alle rijen
+async function listAllFiles() {
+  const out = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await sb.storage.from(BUCKET).list('items', { limit: 1000, offset });
+    if (error) throw error;
+    out.push(...data.filter((f) => f.id).map((f) => 'items/' + f.name));
+    if (data.length < 1000) return out;
+  }
+}
 $('#wipeAll').onclick = async () => {
-  if (!confirm('Echt ALLE filmpjes wissen? Dit kan niet ongedaan worden.')) return;
+  if (!isOwner()) return;
+  if (!confirm('Echt ALLE filmpjes wissen, voor jou én de ander? Dit kan niet ongedaan worden.')) return;
+  const btn = $('#wipeAll'); btn.disabled = true;
   try {
-    const paths = items.map((i) => i.path).filter(Boolean);
-    if (paths.length) { const { error } = await sb.storage.from(BUCKET).remove(paths); if (error) throw error; }
+    const paths = [...new Set([...items.filter((i) => i.path).map((i) => i.path), ...await listAllFiles()])];
+    for (let i = 0; i < paths.length; i += 100) {
+      btn.textContent = `Wissen ${Math.min(i + 100, paths.length)}/${paths.length}…`;
+      const { error } = await sb.storage.from(BUCKET).remove(paths.slice(i, i + 100));
+      if (error) throw error;
+    }
     const { error } = await sb.from(TABLE).delete().neq('id', '');
     if (error) throw error;
-    blobs.clear(); await load(); $('#setDlg').close(); toast('Alles gewist');
-  } catch (err) { console.error(err); toast('Wissen mislukt: ' + err.message); }
+    clearVideoCache();
+    $('#setDlg').close(); toast('Alles gewist');
+  } catch (err) { fail('Wissen mislukt', err); }
+  finally { btn.disabled = false; btn.textContent = 'Alles wissen'; await load(); }
 };
 
-// ---------- Export (back-up) / import (overzetten) ----------
-$('#exportBtn').onclick = async () => {
-  const withFiles = $('#exportFiles').checked;
-  toast('Bezig met exporteren…');
+// Back-up maken: zelfde JSON-formaat als de oude export
+$('#backupBtn').onclick = async () => {
+  if (!isOwner()) return;
+  const withFiles = $('#backupFiles').checked;
+  const btn = $('#backupBtn'); btn.disabled = true;
   try {
     const out = [];
+    let i = 0;
     for (const it of items) {
-      if (!withFiles && !it.url) continue; // alleen links zonder bestanden
+      i++;
+      if (!withFiles && !it.url) continue; // zonder bestanden: alleen links
+      btn.textContent = `Back-up ${i}/${items.length}…`;
       out.push({
         id: it.id, cat: it.cat, title: it.title, note: it.note, url: it.url || null,
         created: it.created, updated: it.updated, type: it.type || null, thumb: it.thumb || null,
-        blob: withFiles && it.path ? await blobToDataURL(await getBlob(it)) : null,
+        blob: withFiles && it.path ? await blobToDataURL(await downloadFile(it.path)) : null,
       });
     }
-    const json = JSON.stringify({ app: 'welniet', version: 1, exported: Date.now(), items: out });
-    const file = new File([json], `welniet-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
+    const json = JSON.stringify({ app: 'welniet', version: 1, exported: now(), items: out });
+    const file = new File([json], `de-gids-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
     if (navigator.canShare?.({ files: [file] })) {
       try { await navigator.share({ files: [file], title: 'De gids' }); return; }
       catch (e) { if (e.name === 'AbortError') return; }
     }
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name;
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    toast(`${out.length} filmpje(s) geëxporteerd`);
-  } catch (err) { console.error(err); toast('Exporteren mislukt: ' + err.message); }
+    toast(`Back-up van ${out.length} filmpje(s) gemaakt`);
+  } catch (err) { fail('Back-up mislukt', err); }
+  finally { btn.disabled = false; btn.textContent = 'Back-up maken'; }
 };
+
+// Importeren / overzetten: oude JSON-export naar Supabase (upsert op id, dus geen dubbele)
 $('#importBtn').onclick = () => $('#importInput').click();
 $('#importInput').onchange = async () => {
   const f = $('#importInput').files[0]; $('#importInput').value = '';
-  if (!f) return;
+  if (!f || !isOwner()) return;
   const btn = $('#importBtn'); btn.disabled = true;
+  let ok = 0;
+  const skipped = [];
   try {
+    btn.textContent = 'Bestand lezen…';
     const data = JSON.parse(await f.text());
-    if (data.app !== 'welniet' || !Array.isArray(data.items)) throw new Error('Geen geldig bestand');
-    let n = 0, skipped = 0;
-    const list = data.items.filter((x) => CATS[x.cat]);
-    for (const x of list) {
-      btn.textContent = `Overzetten ${n + skipped + 1}/${list.length}…`;
-      const it = { id: String(x.id || uid()), cat: x.cat, title: String(x.title || ''), note: String(x.note || ''),
-        created: x.created || Date.now(), updated: x.updated || Date.now() };
-      if (x.url && /^https?:\/\//i.test(x.url)) it.url = x.url;
-      let blob = null;
-      if (x.blob) { blob = await dataURLToBlob(x.blob); it.type = x.type || blob.type; }
-      if (!it.url && !blob) { skipped++; continue; }
-      if (blob && blob.size > 50 * 1048576) { skipped++; continue; }
-      if (x.thumb) it.thumb = typeof x.thumb === 'string' && x.thumb.startsWith('data:image') ? x.thumb : null;
-      await insertItem(it, blob);
-      if (blob) blobs.set(it.id, blob);
-      n++;
+    if (data.app !== 'welniet' || !Array.isArray(data.items)) throw new Error('geen geldig exportbestand');
+    const list = data.items;
+    for (let i = 0; i < list.length; i++) {
+      const x = list[i] || {};
+      const label = String(x.title || x.id || `nr. ${i + 1}`);
+      const msg = `Overzetten ${i + 1}/${list.length}…`;
+      btn.textContent = msg; toast(msg, 60000);
+      try {
+        if (!CATS[x.cat]) throw new Error('onbekende categorie');
+        const id = String(x.id || uid());
+        const t = now();
+        const row = { id, cat: x.cat, title: String(x.title || ''), note: String(x.note || ''),
+          created: Number(x.created) || t, updated: Number(x.updated) || t,
+          url: null, path: null, type: x.type ? String(x.type) : null, thumb: null };
+        if (typeof x.url === 'string' && /^https?:\/\//i.test(x.url)) row.url = x.url;
+        if (typeof x.thumb === 'string' && x.thumb.startsWith('data:image/')) row.thumb = await resizeThumb(x.thumb);
+        if (typeof x.blob === 'string' && x.blob.startsWith('data:')) {
+          const blob = await dataURLToBlob(x.blob);
+          if (blob.size > MAX_BYTES) { skipped.push(`${label} (${MB(blob.size)})`); continue; }
+          row.path = pathFor(id);
+          row.type = row.type || blob.type || null;
+          await uploadFile(row.path, blob, row.type);
+        }
+        if (!row.url && !row.path) { skipped.push(`${label} (geen video)`); continue; }
+        await upsertRow(row);
+        ok++;
+      } catch (err) {
+        console.error(err); skipped.push(`${label} (${err.message || err})`);
+      }
     }
-    await load(); $('#setDlg').close();
-    toast(`${n} filmpje(s) overgezet` + (skipped ? `, ${skipped} overgeslagen` : ''));
-  } catch (err) { console.error(err); toast('Importeren mislukt: ' + err.message); }
-  finally { btn.disabled = false; btn.textContent = 'Importeren / overzetten'; }
+    $('#setDlg').close();
+    toast(`${ok} filmpje(s) overgezet.` + (skipped.length ? ` Overgeslagen: ${skipped.join(', ')}` : ''), skipped.length ? 9000 : 3000);
+  } catch (err) { fail('Importeren mislukt', err); }
+  finally { btn.disabled = false; btn.textContent = 'Importeren / overzetten'; await load(); }
 };
 
-// Lijst verversen als je terugkomt in de app (zodat je ziet wat de ander verplaatst heeft)
+// Lijst verversen als de app weer zichtbaar wordt (wat heeft de ander verplaatst?)
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && role && !isOpen()) load();
+  if (!document.hidden && role) load();
 });
 
 // ---------- Start ----------
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-function coverFlow() {
-  return new Promise((res) => {
-    const c = $('#cover');
-    c.onclick = () => { c.classList.add('hidden'); res(); };
-  });
+
+async function checkAccess() {
+  if (!KEY) return { gate: NO_ACCESS };
+  if (!sb) return { gate: 'Kan de verbinding niet opzetten. Controleer je internet en probeer opnieuw.', retry: true };
+  try {
+    const r = await fetchRole();
+    return r ? { role: r } : { gate: NO_ACCESS };
+  } catch (err) {
+    console.error(err);
+    return { gate: 'Kan geen verbinding maken. Controleer je internet en probeer opnieuw.', retry: true };
+  }
 }
-async function access() {
-  try { role = await whoami(); } catch (err) { console.error(err); role = null; }
-  document.body.classList.toggle('viewer-mode', role !== 'owner');
-  if (!role) { $('#nokey').classList.remove('hidden'); return false; }
-  return true;
+async function enter(res) {
+  if (res.gate) {
+    $('#gateMsg').textContent = res.gate;
+    $('#gateRetry').classList.toggle('hidden', !res.retry);
+    $('#gate').classList.remove('hidden');
+    return;
+  }
+  $('#gate').classList.add('hidden');
+  role = res.role;
+  document.body.classList.toggle('role-viewer', role !== 'owner');
+  document.body.classList.toggle('role-owner', role === 'owner');
+  await load();
 }
-coverFlow().then(access).then((ok) => { if (ok) load(); });
+$('#gateRetry').onclick = async () => {
+  if (!window.supabase) return location.reload();
+  enter(await checkAccess());
+};
+
+const access = checkAccess(); // alvast controleren terwijl de voorpagina staat
+$('#cover').onclick = async () => {
+  $('#cover').classList.add('hidden');
+  enter(await access);
+};
