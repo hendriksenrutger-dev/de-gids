@@ -33,29 +33,45 @@
   </div>
 </div>
 
-<header class="top">
-  <h1>De gids</h1>
-  <div class="top-actions">
-    <button id="blurBtn" class="icon-btn" title="Vervagen aan/uit">👁</button>
-    <button id="settingsBtn" class="icon-btn" title="Instellingen">⚙︎</button>
+<!-- Keuzescherm: drie knoppen -->
+<section id="menu" class="menu hidden">
+  <header class="top">
+    <h1>De gids</h1>
+    <div class="top-actions">
+      <button id="menuSettingsBtn" class="icon-btn" title="Instellingen">⚙︎</button>
+    </div>
+  </header>
+  <div class="menu-btns">
+    <button class="tab" data-cat="wel"><span class="tab-label">Wel</span><b id="cnt-wel">0</b></button>
+    <button class="tab" data-cat="misschien"><span class="tab-label">Misschien</span><b id="cnt-misschien">0</b></button>
+    <button class="tab" data-cat="niet"><span class="tab-label">Niet</span><b id="cnt-niet">0</b></button>
   </div>
-</header>
+</section>
 
-<nav class="tabs" role="tablist">
-  <button class="tab active" data-cat="wel"><span class="tab-label">Wel</span><b id="cnt-wel">0</b></button>
-  <button class="tab" data-cat="misschien"><span class="tab-label">Misschien</span><b id="cnt-misschien">0</b></button>
-  <button class="tab" data-cat="niet"><span class="tab-label">Niet</span><b id="cnt-niet">0</b></button>
-</nav>
+<!-- Categoriescherm: filmpjes van één categorie -->
+<section id="list" class="hidden">
+  <header class="top">
+    <div class="top-left">
+      <button id="backBtn" class="icon-btn" aria-label="Terug">‹</button>
+      <h1 id="catTitle" data-cat="wel">Wel</h1>
+    </div>
+    <div class="top-actions">
+      <button id="blurBtn" class="icon-btn" title="Vervagen aan/uit">👁</button>
+      <button id="settingsBtn" class="icon-btn" title="Instellingen">⚙︎</button>
+    </div>
+  </header>
 
-<main>
-  <div id="grid" class="grid"></div>
-  <div id="empty" class="empty hidden">
-    <p>Nog niets in deze categorie.</p>
-    <p class="sub">Tik op <b>+</b> om een filmpje toe te voegen.</p>
-  </div>
-</main>
+  <main>
+    <div id="grid" class="grid"></div>
+    <div id="empty" class="empty hidden">
+      <p>Nog niets in deze categorie.</p>
+      <p class="sub">Tik op <b>+</b> om een filmpje toe te voegen.</p>
+    </div>
+  </main>
 
-<button id="addBtn" class="fab" title="Filmpje toevoegen">+</button>
+  <button id="addBtn" class="fab" title="Filmpje toevoegen">+</button>
+</section>
+
 
 <!-- Toevoegen / bewerken -->
 <dialog id="editDlg">
