@@ -25,15 +25,22 @@ body { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
 .icon-btn.on { background: var(--accent); }
 
 .tabs { position: sticky; top: 0; z-index: 5; display: grid; grid-template-columns: repeat(3,1fr);
-  gap: 6px; padding: 8px 12px; background: var(--bg); }
-.tab { background: var(--panel); color: var(--muted); border: 2px solid transparent; border-radius: 12px;
-  padding: 10px 4px; font-size: .9rem; display: flex; align-items: center; justify-content: center;
-  gap: 6px; cursor: pointer; }
-.tab b { font-weight: 600; background: var(--panel2); border-radius: 8px; padding: 0 6px; font-size: .8rem; }
-.tab.active { color: var(--text); background: var(--panel2); }
-.tab.active[data-cat=wel] { border-color: var(--wel); }
-.tab.active[data-cat=misschien] { border-color: var(--misschien); }
-.tab.active[data-cat=niet] { border-color: var(--niet); }
+  gap: 10px; padding: 10px 12px 12px; background: var(--bg); }
+.tab { --c: var(--accent); display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 4px; min-height: 84px; padding: 10px 4px; border-radius: 16px; cursor: pointer;
+  border: 2px solid color-mix(in srgb, var(--c) 55%, transparent);
+  background: color-mix(in srgb, var(--c) 14%, var(--panel)); color: var(--c);
+  font: inherit; transition: background .15s, color .15s, transform .1s; }
+.tab[data-cat=wel] { --c: var(--wel); }
+.tab[data-cat=misschien] { --c: var(--misschien); }
+.tab[data-cat=niet] { --c: var(--niet); }
+.tab:active { transform: scale(.97); }
+.tab-label { font-size: 1.15rem; font-weight: 700; letter-spacing: .01em; }
+.tab b { font-weight: 600; font-size: .8rem; padding: 1px 9px; border-radius: 10px;
+  background: color-mix(in srgb, var(--c) 22%, transparent); }
+.tab.active { background: var(--c); border-color: var(--c); color: #111;
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--c) 35%, transparent); }
+.tab.active b { background: #0002; }
 .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .dot.wel { background: var(--wel); } .dot.misschien { background: var(--misschien); } .dot.niet { background: var(--niet); }
 
