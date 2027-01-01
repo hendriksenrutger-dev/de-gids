@@ -11,6 +11,9 @@
 --  Let op: de filmpjes zijn daarna voorgoed weg.
 -- =====================================================================
 
+-- Versie met inloggen
+drop policy if exists gids_storage_huishouden on storage.objects;
+
 -- Open versie
 drop policy if exists gids_storage_iedereen on storage.objects;
 

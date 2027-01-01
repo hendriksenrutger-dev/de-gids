@@ -1,9 +1,9 @@
 'use strict';
-/* De gids — gedeelde lijst in Supabase. Open: iedereen met het adres mag alles. */
+/* De gids — gedeelde lijst in Supabase, alleen voor ingelogde accounts op de lijst. */
 
 // ---------- Supabase ----------
-// De anon key is openbaar (net als in FitnessApp). Er is geen sleutel of code:
-// iedereen die de app opent, mag alles (zo ingesteld in supabase/gids-opzetten.sql).
+// De anon key is openbaar (net als in FitnessApp) en geeft zelf geen toegang: de database
+// laat alleen accounts uit toegestane_gebruikers toe (zie supabase/gids-opzetten.sql).
 const SUPABASE_URL = 'https://kegpsbtlfnqxrwiaeovc.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtlZ3BzYnRsZm5xeHJ3aWFlb3ZjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY1MjY0MzEsImV4cCI6MjA5MjEwMjQzMX0.fIPhKYNaA8B1if5l3iPE7eXzSyR5gdO9c8GHtNOA6co';
 const TABLE = 'gids_items', BUCKET = 'gids';
@@ -17,7 +17,8 @@ localStorage.removeItem('gids-key'); localStorage.removeItem('gidsKey');
 if (/(?:^#|&)k=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
 
 const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  // Eigen opslagsleutel: andere apps op dit adres gebruiken de standaardnaam.
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'gids-auth' },
 }) : null;
 
 // ---------- State ----------
@@ -159,7 +160,7 @@ document.querySelectorAll('.menu-btns .tab').forEach((t) => t.onclick = () => op
 $('#backBtn').onclick = () => (history.state?.cat ? history.back() : showMenu());
 $('#blurBtn').onclick = () => { blurOn = !blurOn; render(); };
 
-// ---------- Toevoegen / bewerken (alleen owner) ----------
+// ---------- Toevoegen / bewerken ----------
 function setSource(src) {
   document.querySelector(`input[name=src][value=${src}]`).checked = true;
   $('#fileField').classList.toggle('hidden', src !== 'file');
@@ -397,7 +398,7 @@ function closePlayer(fromHistory = false) {
 }
 window.addEventListener('popstate', () => closePlayer(true));
 // Terug vanaf het categoriescherm (terugknop of terugveeg van Android) = keuzescherm
-window.addEventListener('popstate', () => { if (!isOpen() && !history.state?.cat) showMenu(); });
+window.addEventListener('popstate', () => { if (started && !isOpen() && !history.state?.cat) showMenu(); });
 function poke() {
   viewer.classList.remove('idle'); clearTimeout(idleT);
   idleT = setTimeout(() => { if (!player.paused && !seeking) viewer.classList.add('idle'); }, 2500);
@@ -552,13 +553,60 @@ document.addEventListener('visibilitychange', () => {
 // ---------- Start ----------
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
-async function enter() {
-  $('#gate').classList.add('hidden');
-  if (sb && await load()) { started = true; showMenu(); return; }
-  $('#gateMsg').textContent = sb
-    ? 'Kan geen verbinding maken. Controleer je internet en probeer opnieuw.'
-    : 'Kan de verbinding niet opzetten. Controleer je internet en probeer opnieuw.';
+function showGate(msg = 'Kan geen verbinding maken. Controleer je internet en probeer opnieuw.') {
+  $('#gateMsg').textContent = msg;
   $('#gate').classList.remove('hidden');
 }
+function showLogin(msg = '') {
+  $('#loginMsg').textContent = msg;
+  $('#login').classList.remove('hidden');
+}
+// Alles van het scherm en uit het geheugen halen na uitloggen of een verlopen sessie
+function lockApp() {
+  started = false;
+  closePlayer(true);
+  document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+  items = []; render(); clearVideoCache();
+  $('#menu').classList.add('hidden'); $('#list').classList.add('hidden'); $('#gate').classList.add('hidden');
+  showLogin();
+}
+
+async function enter() {
+  $('#gate').classList.add('hidden'); $('#login').classList.add('hidden');
+  if (!sb) return showGate('Kan de verbinding niet opzetten. Controleer je internet en probeer opnieuw.');
+  if (!navigator.onLine) return showGate();
+  const { data: { session }, error } = await sb.auth.getSession();
+  if (!session) return error?.name === 'AuthRetryableFetchError' ? showGate() : showLogin();
+  // Zonder deze controle ziet een account dat niet op de lijst staat alleen een lege app.
+  const { data: allowed, error: checkError } = await sb.rpc('is_toegestaan');
+  if (checkError) return showGate();
+  if (allowed !== true) {
+    await sb.auth.signOut({ scope: 'local' });
+    return showLogin('Dit account heeft geen toegang tot De gids.');
+  }
+  if (!await load()) return showGate();
+  $('#accountMail').textContent = session.user.email || '';
+  started = true; showMenu();
+}
+
+$('#loginForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const btn = $('#loginBtn'); btn.disabled = true; btn.textContent = 'Inloggen…';
+  $('#loginMsg').textContent = '';
+  try {
+    const { error } = await sb.auth.signInWithPassword({ email: $('#loginEmail').value.trim(), password: $('#loginPassword').value });
+    if (error) {
+      $('#loginMsg').textContent = error.code === 'invalid_credentials' ? 'E-mailadres of wachtwoord klopt niet.'
+        : error.status === 429 ? 'Te veel pogingen. Wacht even en probeer opnieuw.'
+        : 'Inloggen lukt nu niet. Controleer je internet en probeer opnieuw.';
+      return;
+    }
+    $('#loginPassword').value = '';
+    await enter();
+  } finally { btn.disabled = false; btn.textContent = 'Inloggen'; }
+};
+// 'local': alleen De gids op dit apparaat; andere apps en apparaten blijven ingelogd.
+$('#logoutBtn').onclick = () => sb.auth.signOut({ scope: 'local' });
+sb?.auth.onAuthStateChange((event) => { if (event === 'SIGNED_OUT') lockApp(); });
 $('#gateRetry').onclick = () => (window.supabase ? enter() : location.reload());
 $('#cover').onclick = () => { $('#cover').classList.add('hidden'); enter(); };

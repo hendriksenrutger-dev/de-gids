@@ -33,6 +33,22 @@
   </div>
 </div>
 
+<!-- Inloggen -->
+<div id="login" class="lock hidden">
+  <form id="loginForm" class="lock-box">
+    <div class="lock-icon">🔒</div>
+    <h2>Inloggen</h2>
+    <label class="field">E-mailadres
+      <input type="email" id="loginEmail" autocomplete="username" required>
+    </label>
+    <label class="field">Wachtwoord
+      <input type="password" id="loginPassword" autocomplete="current-password" required>
+    </label>
+    <p id="loginMsg" class="login-msg" role="alert"></p>
+    <button id="loginBtn" type="submit" class="btn primary">Inloggen</button>
+  </form>
+</div>
+
 <!-- Keuzescherm: drie knoppen -->
 <section id="menu" class="menu hidden">
   <header class="top">
@@ -149,7 +165,10 @@
 <dialog id="setDlg">
   <h2>Instellingen</h2>
   <label class="check"><input type="checkbox" id="blurDefault"> Miniaturen standaard vervagen</label>
-  <p class="sub">Iedereen die De gids opent, kan alles zien en aanpassen.</p>
+  <div class="field">Ingelogd als
+    <p class="sub" id="accountMail"></p>
+    <button id="logoutBtn" class="btn">Uitloggen</button>
+  </div>
   <div>
     <div class="field">Importeren / overzetten
       <p class="sub">Zet een export uit de oude versie van de app over naar de gedeelde lijst. Nog een keer importeren geeft geen dubbele filmpjes.</p>
