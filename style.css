@@ -70,7 +70,7 @@ dialog { background: var(--panel); color: var(--text); border: 0; border-radius:
 dialog::backdrop { background: #000b; backdrop-filter: blur(4px); }
 dialog h2 { margin: 0 0 12px; font-size: 1.15rem; }
 .field { display: block; margin: 12px 0; font-size: .85rem; color: var(--muted); }
-.field input[type=text], .field input[type=url], .field textarea { width: 100%; margin-top: 4px; padding: 10px 12px; border-radius: 10px;
+.field input[type=text], .field input[type=url], .field input[type=email], .field input[type=password], .field textarea { width: 100%; margin-top: 4px; padding: 10px 12px; border-radius: 10px;
   border: 1px solid #3a3546; background: var(--bg); color: var(--text); font: inherit; }
 .field input[type=file] { margin-top: 6px; width: 100%; color: var(--text); }
 .row { display: flex; gap: 8px; align-items: center; }
@@ -178,3 +178,7 @@ body.viewing { overflow: hidden; }
 #catTitle[data-cat=wel] { color: var(--wel); }
 #catTitle[data-cat=misschien] { color: var(--misschien); }
 #catTitle[data-cat=niet] { color: var(--niet); }
+
+/* Inloggen */
+.lock-box .field { text-align: left; }
+.login-msg { color: #ff8a8a; min-height: 1.4em; margin: 0 0 8px; }
